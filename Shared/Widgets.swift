@@ -429,6 +429,8 @@ struct Frame<Content: View>: View {
         Group {
             if let snapshot = entry.snapshot {
                 content(snapshot, family)
+            } else if [.accessoryInline, .accessoryCircular, .accessoryRectangular].contains(family) {
+                Text(family == .accessoryCircular ? "Open app" : "Open Work Alarm").font(.manrope(12)).multilineTextAlignment(.center)
             } else {
                 Text(entry.problem ?? WidgetSource.help)
                     .font(.manrope(13)).minimumScaleFactor(0.7).foregroundStyle(palette.muted).multilineTextAlignment(.center).padding(8)

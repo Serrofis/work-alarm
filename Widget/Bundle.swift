@@ -12,5 +12,19 @@ struct WorkAlarmWidgets: WidgetBundle {
         TasksWidget()
         WeekWidget()
         MonthWidget()
+        LockScreenWidgets().body
+    }
+}
+
+/// Apart, because a bundle can list only ten.
+struct LockScreenWidgets: WidgetBundle {
+    var body: some Widget {
+        LockLineWidget()
+        LockCircleWidget()
+        LockWeekWidget()
+        LockNextWidget()
+        LiveCard()
+        AddTaskControl()
+        CalendarControl()
     }
 }

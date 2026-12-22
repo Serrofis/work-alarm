@@ -44,6 +44,40 @@ struct WidgetSourceGallery: View {
     }
 }
 
+/// The Lock Screen pieces, for screenshots. The iPhone gives the widgets its own tint.
+struct LockGallery: View {
+    private let snapshot = Timelines.sample
+
+    var body: some View {
+        let now = Date.now
+        let card = EventCard(id: "1", kind: .shared, title: "Dinner with a rather long name", start: now.addingTimeInterval(2530), end: now.addingTimeInterval(9730),
+                             opens: now.addingTimeInterval(-1070), before: ["Home", "Rain from 17:00"], theme: .plum)
+        let work = EventCard(id: "2", kind: .shift, title: "Work", start: now.addingTimeInterval(-19_080), end: now.addingTimeInterval(11_520),
+                             opens: now.addingTimeInterval(-20_880), before: ["Last alarm 06:50"], after: "Dinner at 18:00", theme: .deepSea)
+        VStack(spacing: 18) {
+            Text(LockLine.text(snapshot, now: now)).font(.headline)
+            HStack(spacing: 12) { ForEach([LockCircle.work, .tasks, .slept, .steps], id: \.self, content: circle) }
+            HStack(spacing: 12) { ForEach([LockCircle.temperature, .bothOff, .mail], id: \.self, content: circle) }
+            HStack(spacing: 12) {
+                LockWeekView(now: now, snapshot: snapshot).frame(width: 150, height: 66)
+                LockNextView(now: now, snapshot: snapshot).frame(width: 150, height: 66)
+            }
+            Group {
+                LiveCardView(card: card, started: false)
+                LiveCardView(card: work, started: true)
+            }
+            .clipShape(.rect(cornerRadius: 24))
+            .frame(width: 343)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0x31485A))
+    }
+
+    private func circle(_ show: LockCircle) -> some View {
+        LockCircleView(show: show, now: .now, snapshot: snapshot).frame(width: 66, height: 66)
+    }
+}
+
 /// The widgets at their real sizes, for screenshots.
 struct WidgetGallery: View {
     @Environment(\.palette) private var palette

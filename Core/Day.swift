@@ -87,9 +87,13 @@ enum Day {
         return off.subtracting(shifts)
     }
 
+    static func namesShift(_ event: CalendarEvent) -> Bool {
+        event.title.range(of: #"\bshift\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// Drops a rota shift on days when another calendar already shows an event called a shift.
     static func withoutDoubles(_ events: [CalendarEvent], _ calendar: Calendar) -> [CalendarEvent] {
-        let shown = Set(events.filter { !$0.isRota && $0.title.range(of: #"\bshift\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
+        let shown = Set(events.filter { !$0.isRota && namesShift($0) }
             .map { key($0.start, calendar) })
         return events.filter { !($0.isShift && shown.contains(key($0.start, calendar))) }
     }

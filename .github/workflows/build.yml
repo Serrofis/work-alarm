@@ -56,13 +56,17 @@ jobs:
       - name: Take screenshots
         run: |
           mkdir shots
-          xcrun simctl launch "$device" com.serrofis.workalarm
+          cp /tmp/lock.png shots/ || true
+          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab lock
+          sleep 5
+          xcrun simctl io "$device" screenshot shots/lock-gallery.png
+          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm
           sleep 8
           xcrun simctl io "$device" screenshot shots/connected.png
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab widgetSource
           sleep 8
           xcrun simctl io "$device" screenshot shots/source.png
-          for theme in forest champagne sapphire oxblood aubergine graphite deepSea slate mocha sage plum terracotta lagoon; do
+          for theme in forest plum; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab front -theme $theme
             sleep 4
             xcrun simctl io "$device" screenshot shots/front-$theme.png

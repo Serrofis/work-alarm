@@ -18,6 +18,13 @@ enum AppSheet: Identifiable {
     }
 }
 
+/// Carries a tap on a Lock Screen button to the screens.
+@MainActor
+final class Router: ObservableObject {
+    static let shared = Router()
+    @Published var part: AppPart?
+}
+
 struct RootView: View {
     private static var firstDay: Date {
         #if DEBUG
@@ -29,6 +36,7 @@ struct RootView: View {
     }
 
     @ObservedObject private var store = Store.shared
+    @ObservedObject private var router = Router.shared
     private var palette: Palette { store.settings.theme?.palette ?? .forest }
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .day
     @State private var day = RootView.firstDay
@@ -64,6 +72,17 @@ struct RootView: View {
             .preferredColorScheme(.dark)
             .tint(palette.accent)
             .environment(\.palette, palette)
+        }
+        .onChange(of: router.part, initial: true) { _, part in
+            guard let part else { return }
+            router.part = nil
+            switch part {
+            case .newTask: sheet = .newTask
+            case .calendar:
+                sheet = nil
+                day = Calendar.current.startOfDay(for: .now)
+                tab = .day
+            }
         }
         .onChange(of: day) { Task { await store.show(month: day) } }
     }

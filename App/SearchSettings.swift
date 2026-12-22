@@ -88,6 +88,14 @@ struct SettingsView: View {
                     Text("Shifts have alarms instead. Open an event to give it its own reminder.")
                 }
                 Section {
+                    Toggle("Live cards", isOn: Binding(get: { store.settings.liveCards ?? true }, set: { store.settings.liveCards = $0 }))
+                    Toggle("Hide names", isOn: Binding(get: { store.settings.hidesNames ?? false }, set: { store.settings.hidesNames = $0 }))
+                } header: {
+                    Text("Lock Screen")
+                } footer: {
+                    Text("A live card counts down to each event from an hour before, and to work from the first alarm. Hide names shows only times, in cards and Lock Screen widgets. The next \(CardPlanner.limit) cards are set each time you open the app.")
+                }
+                Section {
                     if let connection = store.connection {
                         Link("Open the web calendar", destination: connection.base.appending(path: "calendar"))
                     }

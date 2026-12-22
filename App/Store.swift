@@ -11,6 +11,9 @@ struct Settings: Codable, Equatable {
     var reminders = ReminderSettings()
     /// Optional, so that settings saved before there was a choice still load.
     var theme: Theme?
+    /// Live cards on the Lock Screen. Nil counts as on.
+    var liveCards: Bool?
+    var hidesNames: Bool?
 }
 
 @MainActor
@@ -76,7 +79,7 @@ final class Store: ObservableObject {
 
     var widgetAccess: WidgetAccess? {
         connection.map {
-            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, theme: settings.theme)
+            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, theme: settings.theme, hidesNames: settings.hidesNames)
         }
     }
 
@@ -157,6 +160,14 @@ final class Store: ObservableObject {
         snapshot.alarms = AlarmPlanner.alarms(for: snapshot.shifts, leads: settings.leads, skipping: settings.skipped, off: settings.alarmsOff, now: .now)
     }
 
+    private var cards: [EventCard] {
+        guard settings.liveCards ?? true else { return [] }
+        let rain = snapshot.front?.fresh(at: .now, calendar).weather?.rainFrom.flatMap(Day.instant)
+        return CardPlanner.plan(events: snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, shifts: snapshot.shifts,
+                                leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, hidesNames: settings.hidesNames ?? false,
+                                rainFrom: rain, theme: settings.theme, now: .now, calendar)
+    }
+
     private func setAlarmsAndReminders(_ problems: inout [String]) async {
         // Without a good reading of the shifts, the alarms already set are left alone.
         if snapshot.saved != .distantPast {
@@ -173,6 +184,8 @@ final class Store: ObservableObject {
         await Notifier.apply(ReminderPlanner.plan(events: events, tasks: snapshot.tasks, settings: settings.reminders, now: .now, calendar))
         snapshot.hidden = settings.hiddenCalendars
         snapshot.theme = settings.theme
+        snapshot.hidesNames = settings.hidesNames
+        if let problem = await LiveCards.apply(cards) { problems.append(problem) }
         SnapshotStore.save(snapshot)
         if let widgetAccess, SnapshotStore.sharedFolder == nil { _ = Keychain.save(widgetAccess, .widgetKey) }
         WidgetCenter.shared.reloadAllTimelines()

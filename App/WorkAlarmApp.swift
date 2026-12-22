@@ -33,6 +33,7 @@ struct WorkAlarmApp: App {
         #if DEBUG
         switch UserDefaults.standard.string(forKey: "tab") {
         case "widgets": WidgetGallery(page: 1)
+        case "lock": LockGallery()
         case "widgets2": WidgetGallery(page: 2)
         case "front": WidgetSourceGallery(page: 3)
         case "widgetSource": WidgetSourceGallery()
@@ -51,7 +52,8 @@ struct WorkAlarmApp: App {
     }
 }
 
-struct SyncWorkAlarms: AppIntent {
+/// A LiveActivityIntent, because only those may add live cards while the app is closed.
+struct SyncWorkAlarms: LiveActivityIntent {
     static let title: LocalizedStringResource = "Sync work alarms"
     static let description = IntentDescription("Reads your shifts and calendar, and sets the alarms before each shift.")
 

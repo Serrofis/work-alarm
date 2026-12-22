@@ -162,5 +162,25 @@ check(front.fresh(at: noon.addingTimeInterval(3600), athens).box != nil && front
 check(front.fresh(at: noon.addingTimeInterval(4 * 3600), athens).sleep?.label == "6h 41m", "last night's sleep holds for the day")
 check(front.fresh(at: noon.addingTimeInterval(13 * 3600), athens).sleep == nil, "and not into the next")
 
+// Live cards, at the same noon.
+func cards(_ events: [CalendarEvent], _ shifts: [Shift] = [], hides: Bool = false, off: Set<Date> = [], skipped: Set<Date> = [], rain: Date? = nil, at now: Date = noon) -> [EventCard] {
+    CardPlanner.plan(events: events, shifts: shifts, leads: [30, 20, 10], skipped: skipped, alarmsOff: off, hidesNames: hides, rainFrom: rain, theme: nil, now: now, athens)
+}
+let work = Shift(start: clock(23, 7), end: clock(23, 15, 30))
+var supper = item("Supper", clock(23, 18), clock(23, 20))
+supper.location = "Home"
+let rota = item("EM Shift", work.start, work.end, notes: "From EM Shifts sheet")
+let two = cards([supper, rota, item("Holiday", clock(23, 0), clock(24, 0), allDay: true)], [work])
+check(two.map(\.title) == ["Work", "Supper"], "work and timed events get cards, all-day events don't")
+check(two[0].opens == clock(23, 6, 30) && two[1].opens == clock(23, 17), "work's card comes with the first alarm, others an hour before")
+check(two[0].after == "Supper at 18:00" && two[0].before == ["Last alarm 06:50"] && two[1].before == ["Home"], "what the cards say")
+let secret = cards([supper], [work], hides: true)
+check(secret.map(\.title) == ["Work", "Event"] && secret[0].after == "Event at 18:00" && secret[1].before == [], "hidden names and places are left out of the cards")
+check(cards([], [work], skipped: [work.start]).isEmpty && cards([], [work], off: [clock(23, 6, 30)])[0].opens == clock(23, 6, 40), "work's card follows its alarms")
+check(cards([item("my shift", clock(23, 7), clock(23, 15)), rota], [work]).map(\.kind) == [.shift], "a shift on two calendars gets one card")
+check(cards((0..<9).map { item("\($0)", clock(22, 13 + $0), clock(22, 14 + $0)) }).map(\.title) == ["0", "1", "2", "3"], "only the next four")
+check(cards([item("on", clock(22, 11), clock(22, 13)), item("over", clock(22, 9), clock(22, 10))]).map(\.title) == ["on"], "a card lasts until the event ends")
+check(cards([item("walk", clock(22, 13), clock(22, 18))], rain: clock(22, 17))[0].before == ["Rain from 17:00"] && cards([item("walk", clock(22, 13), clock(22, 16))], rain: clock(22, 17))[0].before == [], "rain is told when it matters")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -18,6 +18,8 @@ struct Snapshot: Codable, Equatable {
     /// Calendars switched off in the settings, for the widgets.
     var hidden: Set<String>? = nil
     var theme: Theme? = nil
+    /// Whether the Lock Screen leaves out what events and tasks are called.
+    var hidesNames: Bool? = nil
 
     /// The first shift that hasn't started yet.
     func nextShift(after now: Date) -> Shift? { shifts.first { $0.start > now } }

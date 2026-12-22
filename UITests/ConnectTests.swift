@@ -25,6 +25,20 @@ final class ConnectTests: XCTestCase {
         print("TIMING shown after \(Date().timeIntervalSince(start)) s, \(allowed) permissions")
         XCTAssertTrue(shift.exists, "Nothing was drawn: \(app.debugDescription)")
 
+        // The live card of an event that starts in 40 minutes, on the real Lock Screen.
+        sleep(5)
+        let lock = NSSelectorFromString("pressLockButton")
+        XCUIDevice.shared.perform(lock)
+        sleep(2)
+        XCUIDevice.shared.perform(lock)
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event'")).firstMatch
+        let shown = card.waitForExistence(timeout: 10)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock.png"))
+        print("TIMING live card shown: \(shown)")
+        app.activate()
+        XCTAssertTrue(shown, "No live card: \(springboard.debugDescription)")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+
         for tab in ["Week", "Month", "Alarms", "Day"] {
             let from = Date()
             app.tabBars.buttons[tab].tap()

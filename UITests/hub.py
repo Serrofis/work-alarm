@@ -30,6 +30,8 @@ EVENTS = {
     "g1:someone@example.com": [timed(f"m{d}-{n}", d, 8 + n, 0.5, summary=f"Meeting {n}", recurringEventId=f"m{n}") for d in range(-50, 120) for n in range(9)],
     "s1:holidays": [whole(f"h{d}", d, summary="Holiday") for d in range(-50, 120, 9)],
 }
+soon = datetime.now().astimezone() + timedelta(minutes=40)
+EVENTS["together"].append({"id": "soon", "status": "confirmed", "summary": "Card event", "location": "Home", "start": {"dateTime": soon.isoformat()}, "end": {"dateTime": (soon + timedelta(hours=1)).isoformat()}})
 ANSWERS = {
     "/api/cal/shifts": {"updated": at(0, 0.1), "items": [{"start": at(d, 7), "end": at(d, 15.5)} for d in work if 0 <= d < 15]},
     "/api/cal/users/me/calendarList": {"items": [{"id": id, "summary": id, "shared": id == "together"} for id in EVENTS]},
