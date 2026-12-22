@@ -16,7 +16,12 @@ final class Store: ObservableObject {
     static let shared = Store()
     static let shiftDaysAhead = 14
 
-    @Published private(set) var snapshot: Snapshot
+    @Published private(set) var snapshot: Snapshot {
+        didSet { if snapshot.events != oldValue.events { sortOutEvents() } }
+    }
+    /// The events to show. Worked out once per change, because the screens read them many times.
+    private(set) var events: [CalendarEvent] = []
+    private(set) var daysOff: Set<String> = []
     @Published private(set) var problem: String?
     @Published private(set) var syncing = false
     @Published private(set) var connection: Connection?
@@ -25,6 +30,7 @@ final class Store: ObservableObject {
     @Published var settings: Settings {
         didSet {
             guard settings != oldValue else { return }
+            if settings.hiddenCalendars != oldValue.hiddenCalendars { sortOutEvents() }
             defaults.set(try? JSONEncoder().encode(settings), forKey: "settings")
             Task { await applyLocally() }
         }
@@ -52,14 +58,15 @@ final class Store: ObservableObject {
             SnapshotStore.save(snapshot)
         }
         #endif
+        sortOutEvents()
     }
 
     // MARK: What the screens show
 
-    var events: [CalendarEvent] {
-        Day.withoutDoubles(snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, calendar)
+    private func sortOutEvents() {
+        events = Day.withoutDoubles(snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, calendar)
+        daysOff = Day.daysOff(snapshot.events, calendar)
     }
-    var daysOff: Set<String> { Day.daysOff(snapshot.events, calendar) }
     var nextShift: Shift? { snapshot.nextShift(after: .now) }
 
     // MARK: Syncing
@@ -145,26 +152,16 @@ final class Store: ObservableObject {
     }
 
     private func fetchEvents(_ connection: Connection, _ calendars: [HubCalendar], _ problems: inout [String]) async -> [CalendarEvent] {
+        // All at once. Plain tasks rather than a task group, which crashed in optimised builds.
         let window = window
-        let results = await withTaskGroup(of: (String, Result<[CalendarEvent], Error>).self) { group in
-            for calendar in calendars {
-                group.addTask {
-                    do {
-                        return (calendar.id, .success(try await Hub.events(connection, calendarID: calendar.id, from: window.lowerBound, to: window.upperBound)))
-                    } catch {
-                        return (calendar.id, .failure(error))
-                    }
-                }
-            }
-            var results: [String: Result<[CalendarEvent], Error>] = [:]
-            for await (id, result) in group { results[id] = result }
-            return results
+        let readings = calendars.map { item in
+            (item, Task { try await Hub.events(connection, calendarID: item.id, from: window.lowerBound, to: window.upperBound) })
         }
         var events: [CalendarEvent] = []
-        for item in calendars {
-            switch results[item.id] {
-            case let .success(found): events += found
-            case .failure, nil:
+        for (item, reading) in readings {
+            do {
+                events += try await reading.value
+            } catch {
                 events += snapshot.events.filter { $0.calendarID == item.id }
                 problems.append("\(item.name) couldn't be read, so it shows the last copy.")
             }

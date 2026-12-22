@@ -1,7 +1,7 @@
 name: Build iPhone app
 on:
   push:
-    branches: [main, combined-app, repro]
+    branches: [main, combined-app]
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:

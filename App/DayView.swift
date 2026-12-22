@@ -7,12 +7,11 @@ struct DayView: View {
     @State private var showDone = false
 
     private let calendar = Calendar.current
-    private var events: [CalendarEvent] { Day.events(store.events, on: day, calendar) }
-    private var alarms: [PlannedAlarm] {
-        store.snapshot.alarms.filter { alarm in events.contains { $0.isShift && $0.start == alarm.shiftStart } }
-    }
 
     var body: some View {
+        let events = Day.events(store.events, on: day, calendar)
+        let shiftStarts = Set(events.filter(\.isShift).map(\.start))
+        let alarms = store.snapshot.alarms.filter { shiftStarts.contains($0.shiftStart) }
         Page(title: day.formatted(.dateTime.weekday(.abbreviated).day())) {
             Button("Search", systemImage: "magnifyingglass") { sheet = .search }.labelStyle(.iconOnly)
             Button("Calendars and settings", systemImage: "slider.horizontal.3") { sheet = .settings }.labelStyle(.iconOnly)
