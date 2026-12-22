@@ -42,6 +42,7 @@ jobs:
           set -o pipefail
           xcodebuild test -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Release \
             -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
+            $(git log -1 --format=%s | grep -oE 'only-testing:[A-Za-z]+' | sed 's|:|:WorkAlarmUITests/ConnectTests/|; s|^|-|') \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' > test.log || failed=1
           grep -E "error:|TIMING|Test Case|TEST" test.log || true
           cut -d'"' -f2 hub.log | cut -d'?' -f1 | sort | uniq -c
