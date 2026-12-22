@@ -19,9 +19,18 @@ enum AppSheet: Identifiable {
 }
 
 struct RootView: View {
+    private static var firstDay: Date {
+        #if DEBUG
+        let offset = UserDefaults.standard.integer(forKey: "offset")   // For screenshots: -offset 1 opens tomorrow.
+        #else
+        let offset = 0
+        #endif
+        return Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: offset, to: .now)!)
+    }
+
     @ObservedObject private var store = Store.shared
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .day
-    @State private var day = Calendar.current.startOfDay(for: .now)
+    @State private var day = RootView.firstDay
     @State private var sheet: AppSheet?
 
     var body: some View {

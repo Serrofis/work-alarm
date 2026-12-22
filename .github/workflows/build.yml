@@ -39,8 +39,8 @@ jobs:
           xcrun simctl bootstatus "$device" -b >/dev/null
           xcrun simctl install "$device" build-sim/Build/Products/Debug-iphonesimulator/WorkAlarm.app
           mkdir shots
-          for tab in day week month alarms widgets widgets2; do
-            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab
+          for tab in week month alarms widgets widgets2 day; do
+            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab -offset 1
             sleep 6
             xcrun simctl io "$device" screenshot shots/$tab.png
           done

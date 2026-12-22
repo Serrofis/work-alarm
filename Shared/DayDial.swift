@@ -6,6 +6,8 @@ struct DayDial: View {
     var events: [CalendarEvent]
     var alarms: [Date]
     var now: Date?
+    /// Hour numbers around the ring. Small widgets leave them out to make the ring bigger.
+    var showsHours = true
 
     private let calendar = Calendar.current
 
@@ -13,7 +15,7 @@ struct DayDial: View {
         GeometryReader { geometry in
             let size = min(geometry.size.width, geometry.size.height)
             let line = size * 0.08
-            let radius = size / 2 - size * 0.105
+            let radius = size / 2 - line / 2 - (showsHours ? size * 0.09 : 0)
             ZStack {
                 Circle().stroke(Color.track, lineWidth: line).frame(width: radius * 2)
                 ForEach(events.filter { !$0.isAllDay }) { event in
@@ -40,9 +42,9 @@ struct DayDial: View {
                         let main = hour % 6 == 0
                         tick(Double(hour) / 24, inner - 6, inner - (main ? 13 : 9), .sage.opacity(main ? 1 : 0.5), main ? 2 : 1)
                     }
-                    for hour in [0, 6, 12, 18] {
+                    for hour in showsHours ? [0, 6, 12, 18] : [] {
                         let text = Text(String(format: "%02d", hour)).font(.manrope(size * 0.045)).foregroundStyle(Color.sage)
-                        context.draw(text, at: point(Double(hour) / 24, outer + size * 0.055))
+                        context.draw(text, at: point(Double(hour) / 24, outer + size * 0.05))
                     }
                     for alarm in alarms {
                         guard let arc = Day.arc(from: alarm, to: alarm.addingTimeInterval(60), on: day, calendar) else { continue }

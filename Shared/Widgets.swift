@@ -87,9 +87,9 @@ struct DialWidgetView: View {
 
     var body: some View {
         let events = entry.show == .tasks ? [] : Day.events(snapshot.events, on: entry.date, .current)
-        DayDial(day: entry.date, events: events, alarms: entry.show == .tasks ? [] : snapshot.alarms.map(\.fireDate), now: entry.date)
-            .overlay { center(events).padding(family == .systemLarge ? 74 : 36) }
-            .padding(family == .systemLarge ? 12 : 5)
+        DayDial(day: entry.date, events: events, alarms: entry.show == .tasks ? [] : snapshot.alarms.map(\.fireDate), now: entry.date, showsHours: family == .systemLarge)
+            .overlay { center(events).padding(family == .systemLarge ? 84 : 36) }
+            .padding(family == .systemLarge ? 10 : 13)
     }
 
     @ViewBuilder private func center(_ events: [CalendarEvent]) -> some View {
