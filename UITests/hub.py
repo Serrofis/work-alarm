@@ -35,8 +35,8 @@ ANSWERS = {
     "/api/cal/users/me/calendarList": {"items": [{"id": id, "summary": id, "shared": id == "together"} for id in EVENTS]},
     "/api/cal/tasks": {"items": [{"id": str(n), "title": f"Task {n}", "due": at(n)[:10] if n % 2 else "", "done": n > 20, "shared": n % 5 == 0} for n in range(40)]},
     "/api/cal/front": {
-        "weather": {"now": 14.2, "high": 16, "low": 9, "code": 2, "rainFrom": at(0, 23.9), "sunset": at(0, 17.15), "updated": at(0)},
-        "steps": 6240, "box": {"ok": True, "down": 0}, "power": {"today": 0.41, "currency": "EUR"}, "unreadMail": None,
+        "weather": {"now": 14.2, "high": 16, "low": 9, "code": "PartlyCloudyD", "rainFrom": at(0, 23.9), "sunset": at(0, 17.15), "updated": at(0)},
+        "steps": 6240, "sleep": {"asleep": 401, "start": at(0, -0.7), "end": at(0, 6.4)}, "box": {"ok": True, "down": 0}, "power": {"today": 0.41, "currency": "EUR"}, "unreadMail": None,
         "news": [{"id": str(n), "title": f"Headline {n}, long enough that it has to be cut at the end of the line", "site": "A site", "url": "https://example.com/?a=1&b=2", "at": at(0, -n)} for n in range(6)],
     },
     "/api/cal/daysoff": {"both": [at(3)[:10], at(4)[:10]]},

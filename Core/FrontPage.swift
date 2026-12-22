@@ -6,10 +6,17 @@ struct FrontPage: Codable, Equatable {
         var now: Double
         var high: Double?
         var low: Double?
-        var code: Int?
+        /// meteo.gr's name for the sky, such as "PartlyCloudyD" by day or "PartlyCloudyN" by night.
+        var code: String?
         var rainFrom: String?
         var sunset: String?
         var updated: String?
+    }
+    /// Last night, from the fitness app.
+    struct Sleep: Codable, Equatable {
+        var asleep: Int
+
+        var label: String { "\(asleep / 60)h \(asleep % 60)m" }
     }
     struct Box: Codable, Equatable {
         var ok: Bool
@@ -29,6 +36,7 @@ struct FrontPage: Codable, Equatable {
 
     var weather: Weather?
     var steps: Int?
+    var sleep: Sleep?
     var box: Box?
     var power: Power?
     var unreadMail: Int?
@@ -36,10 +44,11 @@ struct FrontPage: Codable, Equatable {
     /// When the app or widget read this.
     var read: Date?
 
-    /// Old weather, steps and status would mislead, so they are left out after a while. Headlines keep.
-    func fresh(at now: Date) -> FrontPage {
+    /// Old weather, steps and status would mislead, so they are left out after a while.
+    /// Last night's sleep holds for the day, and headlines keep.
+    func fresh(at now: Date, _ calendar: Calendar) -> FrontPage {
         guard let read, now.timeIntervalSince(read) > 3 * 3600 else { return self }
-        return FrontPage(news: news)
+        return FrontPage(sleep: calendar.isDate(read, inSameDayAs: now) ? sleep : nil, news: news)
     }
 }
 
@@ -72,15 +81,6 @@ extension Day {
 }
 
 extension Snapshot {
-    static let sleep: TimeInterval = 8 * 3600
-
-    /// Bedtime for eight hours before the next alarm, when that is the coming night.
-    func sleepBy(at now: Date) -> Date? {
-        guard let alarm = nextAlarm(after: now) else { return nil }
-        let bedtime = alarm.fireDate.addingTimeInterval(-Self.sleep)
-        return bedtime.timeIntervalSince(now) < 86_400 ? bedtime : nil
-    }
-
     /// The next day both people are off, today included.
     func nextBothOff(from now: Date, _ calendar: Calendar) -> Date? {
         let today = Day.key(now, calendar)

@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The spot next to bedtime, which can hold different things.
+/// The spot next to sleep, which can hold different things.
 enum OpenSpot: String, AppEnum {
     case bothOff, hours, mail, power
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Open spot"
@@ -53,12 +53,12 @@ struct FrontPageView: View {
     private let calendar = Calendar.current
 
     var body: some View {
-        let front = snapshot.front?.fresh(at: now)
+        let front = snapshot.front?.fresh(at: now, calendar)
         VStack(alignment: .leading, spacing: 7) {
             header(front?.weather)
             HStack(spacing: 15) {
                 DayDial(day: now, events: Day.ahead(snapshot.events, now: now, calendar), alarms: Day.ahead(snapshot.alarms.map(\.fireDate), now: now, calendar), now: now, showsHours: false)
-                    .overlay { dialText.padding(20) }
+                    .overlay { dialText.padding(27) }
                     .frame(width: 116, height: 116)
                 VStack(alignment: .leading, spacing: 9) {
                     let coming = snapshot.comingUp(after: now, calendar).prefix(2)
@@ -78,7 +78,7 @@ struct FrontPageView: View {
             .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
             line
             HStack(spacing: 6) {
-                cell("Sleep by", snapshot.sleepBy(at: now)?.clock ?? "Any time")
+                cell("Slept", front?.sleep?.label ?? "–")
                 openSpot(front)
                 cell("Steps", front?.steps?.formatted() ?? "–")
                 let box = front?.box
@@ -100,8 +100,7 @@ struct FrontPageView: View {
                 if let rain = weather.rainFrom.flatMap(Day.instant), rain > now.addingTimeInterval(-3 * 3600) {
                     Text(rain <= now ? "Rain now" : "Rain from \(rain.clock)").font(.manrope(12)).foregroundStyle(Color.sage)
                 }
-                let sunset = weather.sunset.flatMap(Day.instant)
-                Image(systemName: weather.symbol(dark: sunset.map { now > $0 } ?? false)).foregroundStyle(Color.lime)
+                Image(systemName: weather.symbol).foregroundStyle(Color.lime)
                 Text("\(Int(weather.now.rounded()))°").font(.manrope(17, .bold))
             }
         }
@@ -216,7 +215,7 @@ struct NewsWidgetView: View {
 
     var body: some View {
         let news = snapshot.front?.news ?? []
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("News").font(.manrope(16, .bold))
             ForEach(news.prefix(3)) { item in
                 if let link = item.link { Link(destination: link) { row(item) } } else { row(item) }
@@ -232,7 +231,7 @@ struct NewsWidgetView: View {
 
     private func row(_ item: FrontPage.Headline) -> some View {
         HStack(spacing: 9) {
-            RoundedRectangle(cornerRadius: 2).fill(Color.leaf).frame(width: 3, height: 28)
+            RoundedRectangle(cornerRadius: 2).fill(Color.leaf).frame(width: 3, height: 26)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title)
                 Text([item.site, item.at.flatMap(Day.instant).map(age)].compactMap { $0 }.joined(separator: ", ")).font(.manrope(11)).foregroundStyle(Color.sage)
@@ -267,16 +266,18 @@ extension FrontPage.Headline {
 }
 
 extension FrontPage.Weather {
-    /// WMO weather codes.
-    func symbol(dark: Bool) -> String {
-        switch code ?? 2 {
-        case 0, 1: dark ? "moon.stars.fill" : "sun.max.fill"
-        case 2: dark ? "cloud.moon.fill" : "cloud.sun.fill"
-        case 3: "cloud.fill"
-        case 45, 48: "cloud.fog.fill"
-        case 71...77, 85, 86: "cloud.snow.fill"
-        case 95...99: "cloud.bolt.rain.fill"
-        case 51...67, 80...82: "cloud.rain.fill"
+    var symbol: String {
+        let code = code ?? ""
+        let night = code.hasSuffix("N")
+        return switch code.trimmingCharacters(in: CharacterSet(charactersIn: "DN")) {
+        case "Clear": night ? "moon.stars.fill" : "sun.max.fill"
+        case "FewClouds", "ThinClouds", "PartlyCloudy": night ? "cloud.moon.fill" : "cloud.sun.fill"
+        case "Fog": "cloud.fog.fill"
+        case "LightRain": "cloud.drizzle.fill"
+        case "Rain": "cloud.rain.fill"
+        case "Storm": "cloud.bolt.rain.fill"
+        case "Sleet": "cloud.sleet.fill"
+        case "LightSnow", "Snow": "cloud.snow.fill"
         default: "cloud.fill"
         }
     }

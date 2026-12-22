@@ -49,7 +49,7 @@ final class ConnectTests: XCTestCase {
 
         app.launchArguments = ["-noGroup", "-tab", "front"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Sleep by"].firstMatch.waitForExistence(timeout: 20), "No front page: \(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["6h 41m"].firstMatch.waitForExistence(timeout: 20), "No front page: \(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["14°"].firstMatch.exists, "No weather: \(app.debugDescription)")
     }
 }

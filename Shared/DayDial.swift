@@ -48,7 +48,7 @@ struct DayDial: View {
                     }
                     for alarm in alarms {
                         guard let arc = Day.arc(from: alarm, to: alarm.addingTimeInterval(60), on: day, calendar) else { continue }
-                        tick(arc.0, inner, outer, .white, 2.5)
+                        tick(arc.0, inner, outer, .white, min(2.5, size * 0.011))
                     }
                     if let now, let arc = Day.arc(from: now, to: now.addingTimeInterval(60), on: day, calendar) {
                         let dot = point(arc.0, radius)
