@@ -115,7 +115,7 @@ final class ConnectTests: XCTestCase {
         }
     }
 
-    /// A timer, the tasks and the shopping list, started in the app and used on the Lock Screen.
+    /// Without the event cards: a timer, the tasks and the shopping list, started in the app and used on the Lock Screen.
     @MainActor
     func testHandStartedCards() {
         continueAfterFailure = true
