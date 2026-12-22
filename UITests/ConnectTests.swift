@@ -100,7 +100,7 @@ final class ConnectTests: XCTestCase {
         for _ in 0..<4 {
             XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
             sleep(3)
-            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS 'left'")).firstMatch.exists { return }
+            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS ' left' OR label CONTAINS 'Rings at'")).firstMatch.exists { return }
         }
     }
 
@@ -124,44 +124,72 @@ final class ConnectTests: XCTestCase {
             for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
             element.tap()
         }
-        func picture(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-\(name).png")) }
-        let pin = app.buttons["Show on the Lock Screen"], pinned = app.buttons["Take off the Lock Screen"]
+        func lockButton(_ start: String) -> XCUIElement { springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+
+        // Without the event cards, which would lie on top.
+        app.buttons["Calendars and settings"].tap()
+        tapWhenFound(app.switches["Live cards"].switches.firstMatch)
+        app.navigationBars.buttons["Done"].tap()
+        sleep(5)
+
+        app.tabBars.buttons["Alarms"].tap()
+        tapWhenFound(app.buttons["Laundry 60 min"].firstMatch)
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 10), "The timer didn't start")
+        wake()
+        shows("Laundry", within: 5, "lock-timer")
+        lightUp()
+        lockButton("+5 min").tap()
+        sleep(5)
+        shows("1:04:", within: 5, "lock-timer-more")
+        lockButton("Stop").tap()
+        XCTAssertTrue(lockButton("Stop").waitForNonExistence(timeout: 10), "The timer's card stays after Stop")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForNonExistence(timeout: 5), "The app still shows the timer")
+
+        let pin = app.buttons["Show on the Lock Screen"]
+        app.tabBars.buttons["Day"].tap()
         tapWhenFound(pin.firstMatch)
-        XCTAssertTrue(pinned.firstMatch.waitForExistence(timeout: 10), "The tasks weren't pinned")
-        picture("app-tasks")
-        // Shopping: the list opens and ticks.
+        XCTAssertTrue(app.buttons["Take off the Lock Screen"].firstMatch.waitForExistence(timeout: 10), "The tasks weren't pinned")
+        tickOnLockScreen("Tick Task", "lock-tasks")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        tapWhenFound(app.buttons["Take off the Lock Screen"].firstMatch)
+
+        // Shopping: the list opens and ticks, here and on the Lock Screen.
         tapWhenFound(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shopping'")).firstMatch)
         XCTAssertTrue(app.buttons["Grocery 0"].waitForExistence(timeout: 10), "No shopping list")
         app.buttons["Grocery 0"].tap()
         app.navigationBars.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["7 to get"].waitForExistence(timeout: 10), "The grocery wasn't ticked")
-        tapWhenFound(pin.firstMatch)
-        XCTAssertTrue(pin.firstMatch.waitForNonExistence(timeout: 10), "The shopping list wasn't pinned")
-        picture("app-shopping")
-        app.tabBars.buttons["Alarms"].tap()
-        tapWhenFound(app.buttons["Laundry 60 min"].firstMatch)
-        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 10), "The timer didn't start")
-        picture("app-timer")
-
-        wake()
-        openPile()
-        shows("Laundry", within: 5, "lock-timer")
-        shows("Tick Task", within: 5, "lock-tasks")
-        shows("Tick Grocery", within: 5, "lock-shopping")
-        for kind in ["Tick Task", "Tick Grocery"] {
-            let row = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", kind)).firstMatch
-            guard row.exists else { continue }
-            let name = row.label
-            row.tap()
-            XCTAssertTrue(springboard.buttons[name].firstMatch.waitForNonExistence(timeout: 15), "Not ticked on the Lock Screen: \(name)")
-        }
-        let more = springboard.buttons["+5 min"].firstMatch
-        print("TIMING +5 min: \(more.exists)")
-        if more.exists { more.tap() }
-        sleep(4)
-        picture("ticked")
+        tapWhenFound(app.buttons.matching(identifier: "Show on the Lock Screen").element(boundBy: 1))
+        tickOnLockScreen("Tick Grocery", "lock-shopping")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(app.staticTexts["6 to get"].waitForExistence(timeout: 10), "The app doesn't know about the tick")
+    }
+
+    @MainActor
+    private func tickOnLockScreen(_ start: String, _ picture: String) {
+        wake()
+        shows(start, within: 5, picture)
+        lightUp()
+        let row = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        guard row.exists else { return }
+        let name = row.label
+        row.tap()
+        XCTAssertTrue(springboard.buttons[name].firstMatch.waitForNonExistence(timeout: 15), "Not ticked on the Lock Screen: \(name)")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/\(picture)-ticked.png"))
+    }
+
+    /// The first tap on a dimmed Lock Screen only lights it up, and the first card asks for permission.
+    @MainActor
+    private func lightUp() {
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
+        sleep(1)
+        let allow = springboard.buttons["Allow"].firstMatch
+        if allow.exists { allow.tap() }
+        sleep(1)
     }
 
     /// Runs after the test above, which leaves the app connected.
