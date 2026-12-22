@@ -54,7 +54,7 @@ final class Shopping: ObservableObject {
         let state = state(after: [], ticked: nil)
         guard state.left > 0 else { return }
         await LiveCards.makeRoom()
-        _ = try Activity.request(attributes: ShoppingCardAttributes(shop: list?.shop), content: .init(state: state, staleDate: nil))
+        _ = try Activity.request(attributes: ShoppingCardAttributes(shop: list?.shop), content: .init(state: state, staleDate: nil, relevanceScore: 200))
     }
 
     func hideCard() async {
@@ -69,7 +69,7 @@ final class Shopping: ObservableObject {
             if state.left == 0 && ticked == nil {
                 await card.end(nil, dismissalPolicy: .immediate)
             } else if state != card.content.state {
-                await card.update(.init(state: state, staleDate: nil))
+                await card.update(.init(state: state, staleDate: nil, relevanceScore: 200))
             }
         }
     }

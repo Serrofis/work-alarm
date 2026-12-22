@@ -109,9 +109,10 @@ final class ConnectTests: XCTestCase {
     private func openPile() {
         let allow = springboard.buttons["Allow"].firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
-        if springboard.buttons["Show less"].exists { return }
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.66)).tap()
-        sleep(2)
+        for _ in 0..<3 where !springboard.buttons["Show less"].exists {   // The first tap only lights up a dimmed screen.
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.66)).tap()
+            sleep(2)
+        }
     }
 
     /// A timer, the tasks and the shopping list, started in the app and used on the Lock Screen.

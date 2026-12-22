@@ -19,7 +19,7 @@ enum ListCards {
         let state = state(snapshot, dueOnly: dueOnly)
         guard state.left > 0 else { return }
         await LiveCards.makeRoom()
-        _ = try Activity.request(attributes: ListCardAttributes(title: dueOnly ? "Due today" : "Tasks", dueOnly: dueOnly), content: .init(state: state, staleDate: nil))
+        _ = try Activity.request(attributes: ListCardAttributes(title: dueOnly ? "Due today" : "Tasks", dueOnly: dueOnly), content: .init(state: state, staleDate: nil, relevanceScore: 150))
     }
 
     static func hide() async {
@@ -33,7 +33,7 @@ enum ListCards {
             if state.left == 0 {
                 await activity.end(nil, dismissalPolicy: .immediate)
             } else if state != activity.content.state {
-                await activity.update(.init(state: state, staleDate: nil))
+                await activity.update(.init(state: state, staleDate: nil, relevanceScore: 150))
             }
         }
     }
