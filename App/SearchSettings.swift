@@ -59,18 +59,10 @@ struct SettingsView: View {
             Form {
                 Section {
                     Picker("Colours", selection: Binding(get: { store.settings.theme ?? .forest }, set: { store.settings.theme = $0 })) {
-                        ForEach(Theme.allCases) { theme in
-                            HStack {
-                                Text(theme.name)
-                                Spacer()
-                                Swatch(palette: theme.palette)
-                            }
-                        }
+                        Section("Dark") { ForEach(Theme.dark, content: themeRow) }
+                        Section("Softer") { ForEach(Theme.softer, content: themeRow) }
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } header: {
-                    Text("Colours")
+                    .pickerStyle(.navigationLink)
                 } footer: {
                     Text("Widgets follow this when they can. To choose for one widget, hold it and tap Edit Widget.")
                 }
@@ -124,6 +116,14 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+private func themeRow(_ theme: Theme) -> some View {
+    HStack {
+        Text(theme.name)
+        Spacer()
+        Swatch(palette: theme.palette)
     }
 }
 

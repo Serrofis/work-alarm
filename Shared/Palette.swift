@@ -38,6 +38,13 @@ struct Palette: Equatable {
     static let aubergine = Palette(0x241636, 0x100917, raised: 0x271938, track: 0x2C1D40, line: 0x302043, text: 0xF4EDFB, muted: 0xA996BD, accent: 0xDCC0FF, 0x8C5FD8, event: 0xF3B09E, heart: 0xFF9FC4)
     static let graphite = Palette(0x20252A, 0x0F1215, raised: 0x242A2F, track: 0x2A3036, line: 0x2B3137, text: 0xF2F5F7, muted: 0x98A3AB, accent: 0xEDF3F7, 0x8798A5, event: 0x7FD3D8, heart: 0xFF9FAE)
     static let deepSea = Palette(0x0C2B30, 0x051315, raised: 0x0F2E33, track: 0x12343A, line: 0x15383D, text: 0xECF6F4, muted: 0x86A9A8, accent: 0xF7B88B, 0xC4683C, event: 0x86D0C0, heart: 0xFFA3A8)
+
+    static let slate = Palette(0x3B4C68, 0x2B394F, raised: 0x425370, track: 0x425472, line: 0x4A5B78, text: 0xF3F7FF, muted: 0xBFCCE0, accent: 0xCFE1FF, 0x86ABF0, event: 0xFFD09A, heart: 0xFFB3CB)
+    static let mocha = Palette(0x5B4539, 0x422F26, raised: 0x624C3D, track: 0x634C3E, line: 0x6A5345, text: 0xFFF6EC, muted: 0xDDC8B8, accent: 0xF8D7A9, 0xD8975C, event: 0xB9DCD0, heart: 0xFFB9BC)
+    static let sage = Palette(0x46594D, 0x32423A, raised: 0x506458, track: 0x506558, line: 0x596E61, text: 0xF6FBF2, muted: 0xCEDDD3, accent: 0xE6F4B6, 0xA2CE7E, event: 0xFFC9A3, heart: 0xFFBFD0)
+    static let plum = Palette(0x634A60, 0x473344, raised: 0x6B5168, track: 0x6C5268, line: 0x72596F, text: 0xFFF3FA, muted: 0xDEC8D9, accent: 0xFBCFE4, 0xE397C2, event: 0xF7DDA0, heart: 0xFFB4B4)
+    static let terracotta = Palette(0x7A4636, 0x5A3022, raised: 0x824D3B, track: 0x824E3C, line: 0x895443, text: 0xFFF4EC, muted: 0xEBCDBF, accent: 0xFFDDB3, 0xF79A68, event: 0xBFE3DD, heart: 0xFFC6CF)
+    static let lagoon = Palette(0x1F5A62, 0x144048, raised: 0x26626A, track: 0x26636C, line: 0x2E6B74, text: 0xEFFCFA, muted: 0xB4D6D6, accent: 0xB9F5E6, 0x55C9B5, event: 0xFFD2A1, heart: 0xFFBBCB)
 }
 
 extension Theme {
@@ -50,6 +57,12 @@ extension Theme {
         case .aubergine: .aubergine
         case .graphite: .graphite
         case .deepSea: .deepSea
+        case .slate: .slate
+        case .mocha: .mocha
+        case .sage: .sage
+        case .plum: .plum
+        case .terracotta: .terracotta
+        case .lagoon: .lagoon
         }
     }
 }

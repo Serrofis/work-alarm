@@ -155,6 +155,7 @@ struct TaskEditor: View {
 }
 
 private struct EditorBar: ViewModifier {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     var canSave: Bool

@@ -62,9 +62,9 @@ jobs:
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab widgetSource
           sleep 8
           xcrun simctl io "$device" screenshot shots/source.png
-          for theme in forest champagne sapphire oxblood aubergine graphite deepSea; do
+          for theme in forest champagne sapphire oxblood aubergine graphite deepSea slate mocha sage plum terracotta lagoon; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab front -theme $theme
-            sleep 5
+            sleep 4
             xcrun simctl io "$device" screenshot shots/front-$theme.png
           done
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -theme champagne -sheet settings

@@ -54,10 +54,12 @@ enum Timelines {
 /// The colours of one widget: the app's, or its own.
 enum Colours: String, AppEnum {
     case app, forest, champagne, sapphire, oxblood, aubergine, graphite, deepSea
+    case slate, mocha, sage, plum, terracotta, lagoon
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Colours"
     static let caseDisplayRepresentations: [Colours: DisplayRepresentation] = [
         .app: "Same as the app", .forest: "Forest", .champagne: "Black and champagne", .sapphire: "Midnight sapphire", .oxblood: "Oxblood",
         .aubergine: "Aubergine", .graphite: "Graphite and ice", .deepSea: "Deep sea and copper",
+        .slate: "Slate blue", .mocha: "Mocha", .sage: "Sage", .plum: "Dusty plum", .terracotta: "Terracotta", .lagoon: "Lagoon",
     ]
 
     func palette(app: Theme?) -> Palette { (Theme(rawValue: rawValue) ?? app ?? .forest).palette }
