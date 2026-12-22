@@ -17,6 +17,7 @@ struct Snapshot: Codable, Equatable {
     var front: FrontPage? = nil
     /// Calendars switched off in the settings, for the widgets.
     var hidden: Set<String>? = nil
+    var theme: Theme? = nil
 
     /// The first shift that hasn't started yet.
     func nextShift(after now: Date) -> Shift? { shifts.first { $0.start > now } }

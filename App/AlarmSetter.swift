@@ -7,7 +7,7 @@ struct WorkAlarmMetadata: AlarmMetadata {}
 /// Keeps the system alarms matched to the planned ones.
 enum AlarmSetter {
     /// Returns the alarms that are really set, and a message when some couldn't be.
-    static func apply(_ wanted: [PlannedAlarm]) async throws -> (set: [PlannedAlarm], problem: String?) {
+    static func apply(_ wanted: [PlannedAlarm], tint: Color) async throws -> (set: [PlannedAlarm], problem: String?) {
         let manager = AlarmManager.shared
         guard try await manager.requestAuthorization() == .authorized else { throw HubError.alarmAccess }
 
@@ -20,7 +20,7 @@ enum AlarmSetter {
         var problem: String?
         for alarm in changes.add {
             do {
-                _ = try await manager.schedule(id: alarm.id, configuration: configuration(for: alarm))
+                _ = try await manager.schedule(id: alarm.id, configuration: configuration(for: alarm, tint))
             } catch {
                 problem = error.localizedDescription   // Soonest alarms go first, so those are the ones that get set.
                 break
@@ -31,7 +31,7 @@ enum AlarmSetter {
         return (set, problem.map { "Only \(set.count) of \(wanted.count) alarms could be set. \($0)" })
     }
 
-    private static func configuration(for alarm: PlannedAlarm) -> AlarmManager.AlarmConfiguration<WorkAlarmMetadata> {
+    private static func configuration(for alarm: PlannedAlarm, _ tint: Color) -> AlarmManager.AlarmConfiguration<WorkAlarmMetadata> {
         let title: LocalizedStringResource = "Work in \(alarm.minutesBefore) minutes"
         let alert: AlarmPresentation.Alert
         if #available(iOS 26.1, *) {
@@ -43,7 +43,7 @@ enum AlarmSetter {
                 secondaryButton: nil, secondaryButtonBehavior: nil)
         }
         let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: alert),
-                                         metadata: WorkAlarmMetadata(), tintColor: Color.leaf)
+                                         metadata: WorkAlarmMetadata(), tintColor: tint)
         return AlarmManager.AlarmConfiguration(
             countdownDuration: nil, schedule: .fixed(alarm.fireDate), attributes: attributes,
             stopIntent: nil, secondaryIntent: nil, sound: .default)

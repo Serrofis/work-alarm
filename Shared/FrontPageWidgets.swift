@@ -14,17 +14,18 @@ enum OpenSpot: String, AppEnum {
 struct FrontPageOptions: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Front page"
     @Parameter(title: "Next to sleep", default: .bothOff) var spot: OpenSpot
+    @Parameter(title: "Colours", default: .app) var colours: Colours
 }
 
 struct FrontPageProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Timelines.sample) }
     func snapshot(for options: FrontPageOptions, in context: Context) async -> Entry {
-        var entry = await Timelines.current(preview: context.isPreview)
+        var entry = await Timelines.current(colours: options.colours, preview: context.isPreview)
         entry.spot = options.spot
         return entry
     }
     func timeline(for options: FrontPageOptions, in context: Context) async -> Timeline<Entry> {
-        let timeline = await Timelines.timeline()
+        let timeline = await Timelines.timeline(colours: options.colours)
         let entries = timeline.entries.map { entry in
             var entry = entry
             entry.spot = options.spot
@@ -47,6 +48,7 @@ struct FrontPageWidget: Widget {
 }
 
 struct FrontPageView: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
     var spot: OpenSpot
@@ -63,7 +65,7 @@ struct FrontPageView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     let coming = snapshot.comingUp(after: now, calendar).prefix(2)
                     ForEach(coming) { comingRow($0) }
-                    if coming.isEmpty { Text("Nothing planned").foregroundStyle(Color.sage) }
+                    if coming.isEmpty { Text("Nothing planned").foregroundStyle(palette.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -73,7 +75,7 @@ struct FrontPageView: View {
             VStack(alignment: .leading, spacing: 8) {
                 let tasks = snapshot.openTasks
                 ForEach(tasks.prefix(2)) { TaskLine(task: $0, now: now) }
-                if tasks.isEmpty { Text("No tasks").foregroundStyle(Color.sage) }
+                if tasks.isEmpty { Text("No tasks").foregroundStyle(palette.muted) }
             }
             .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
             line
@@ -82,7 +84,7 @@ struct FrontPageView: View {
                 openSpot(front)
                 cell("Steps", front?.steps?.formatted() ?? "–")
                 let box = front?.box
-                cell("Box", box.map { $0.ok ? "OK" : "\($0.down ?? 1) down" } ?? "–", box.map { $0.ok ? .lime : .peach } ?? .cream)
+                cell("Box", box.map { $0.ok ? "OK" : "\($0.down ?? 1) down" } ?? "–", box.map { $0.ok ? palette.accent : palette.event } ?? palette.text)
             }
         }
         .font(.manrope(13))
@@ -90,7 +92,7 @@ struct FrontPageView: View {
         .padding(.vertical, 12)
     }
 
-    private var line: some View { Color.hairline.frame(height: 1) }
+    private var line: some View { palette.line.frame(height: 1) }
 
     private func header(_ weather: FrontPage.Weather?) -> some View {
         HStack(spacing: 7) {
@@ -98,9 +100,9 @@ struct FrontPageView: View {
             Spacer()
             if let weather {
                 if let rain = weather.rainFrom.flatMap(Day.instant), rain > now.addingTimeInterval(-3 * 3600) {
-                    Text(rain <= now ? "Rain now" : "Rain from \(rain.clock)").font(.manrope(12)).foregroundStyle(Color.sage)
+                    Text(rain <= now ? "Rain now" : "Rain from \(rain.clock)").font(.manrope(12)).foregroundStyle(palette.muted)
                 }
-                Image(systemName: weather.symbol).foregroundStyle(Color.lime)
+                Image(systemName: weather.symbol).foregroundStyle(palette.accent)
                 Text("\(Int(weather.now.rounded()))°").font(.manrope(17, .bold))
             }
         }
@@ -113,9 +115,9 @@ struct FrontPageView: View {
         VStack(spacing: 0) {
             if let shift = snapshot.shifts.first(where: { $0.end > now }) {
                 let started = shift.start <= now
-                Text(started ? "Work ends in" : "Work in").font(.manrope(9)).foregroundStyle(Color.sage)
+                Text(started ? "Work ends in" : "Work in").font(.manrope(9)).foregroundStyle(palette.muted)
                 Text(started ? shift.end : shift.start, style: .relative).font(.manrope(15, .semibold)).multilineTextAlignment(.center)
-                Text(shift.start.clock + "–" + shift.end.clock).font(.manrope(9)).foregroundStyle(Color.lime)
+                Text(shift.start.clock + "–" + shift.end.clock).font(.manrope(9)).foregroundStyle(palette.accent)
             } else {
                 Text("No shifts").font(.manrope(14, .semibold))
             }
@@ -126,10 +128,10 @@ struct FrontPageView: View {
 
     private func comingRow(_ event: CalendarEvent) -> some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 2).fill(event.color).frame(width: 3, height: 30)
+            RoundedRectangle(cornerRadius: 2).fill(palette.color(event)).frame(width: 3, height: 30)
             VStack(alignment: .leading, spacing: 0) {
                 Text(event.displayTitle)
-                Text(when(event)).font(.manrope(12)).foregroundStyle(Color.sage)
+                Text(when(event)).font(.manrope(12)).foregroundStyle(palette.muted)
             }
             .lineLimit(1)
         }
@@ -159,12 +161,12 @@ struct FrontPageView: View {
         }
     }
 
-    private func cell(_ title: String, _ value: String, _ color: Color = .cream, heart: Bool = false) -> some View {
+    private func cell(_ title: String, _ value: String, _ color: Color? = nil, heart: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.manrope(11)).foregroundStyle(Color.sage)
+            Text(title).font(.manrope(11)).foregroundStyle(palette.muted)
             HStack(spacing: 3) {
-                if heart { Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(Color.rose) }
-                Text(value).font(.manrope(16, .bold)).foregroundStyle(color)
+                if heart { Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(palette.heart) }
+                Text(value).font(.manrope(16, .bold)).foregroundStyle(color ?? palette.text)
             }
         }
         .lineLimit(1)
@@ -175,6 +177,7 @@ struct FrontPageView: View {
 
 /// Seven days with the time each shift starts.
 struct WeekStrip: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
 
@@ -184,14 +187,14 @@ struct WeekStrip: View {
             ForEach((0..<7).map { calendar.date(byAdding: .day, value: $0, to: today)! }, id: \.self) { day in
                 let shift = snapshot.shifts.first { calendar.isDate($0.start, inSameDayAs: day) }
                 VStack(spacing: 0) {
-                    Text(day, format: .dateTime.weekday(.abbreviated)).font(.manrope(10)).foregroundStyle(Color.sage)
-                    Text(day, format: .dateTime.day()).font(.manrope(14, .bold)).foregroundStyle(shift == nil ? Color.sage : .cream)
-                    Text(shift?.start.clock ?? "off").font(.manrope(10, .semibold)).foregroundStyle(shift == nil ? Color.sage : .lime)
+                    Text(day, format: .dateTime.weekday(.abbreviated)).font(.manrope(10)).foregroundStyle(palette.muted)
+                    Text(day, format: .dateTime.day()).font(.manrope(14, .bold)).foregroundStyle(shift == nil ? palette.muted : palette.text)
+                    Text(shift?.start.clock ?? "off").font(.manrope(10, .semibold)).foregroundStyle(shift == nil ? palette.muted : palette.accent)
                 }
                 .lineLimit(1)
                 .padding(.vertical, 3)
                 .frame(maxWidth: .infinity)
-                .background(shift == nil ? Color.clear : .track, in: .rect(cornerRadius: 9))
+                .background(shift == nil ? Color.clear : palette.track, in: .rect(cornerRadius: 9))
             }
         }
     }
@@ -199,7 +202,7 @@ struct WeekStrip: View {
 
 struct NewsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "news", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "news", intent: ColourOptions.self, provider: Provider()) { entry in
             Frame(entry: entry) { snapshot, _ in NewsWidgetView(now: entry.date, snapshot: snapshot) }
         }
         .configurationDisplayName("News")
@@ -210,6 +213,7 @@ struct NewsWidget: Widget {
 }
 
 struct NewsWidgetView: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
 
@@ -220,7 +224,7 @@ struct NewsWidgetView: View {
             ForEach(news.prefix(3)) { item in
                 if let link = item.link { Link(destination: link) { row(item) } } else { row(item) }
             }
-            if news.isEmpty { Text("No headlines yet").foregroundStyle(Color.sage) }
+            if news.isEmpty { Text("No headlines yet").foregroundStyle(palette.muted) }
             Spacer(minLength: 0)
         }
         .font(.manrope(13))
@@ -231,10 +235,10 @@ struct NewsWidgetView: View {
 
     private func row(_ item: FrontPage.Headline) -> some View {
         HStack(spacing: 9) {
-            RoundedRectangle(cornerRadius: 2).fill(Color.leaf).frame(width: 3, height: 26)
+            RoundedRectangle(cornerRadius: 2).fill(palette.accentDeep).frame(width: 3, height: 26)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title)
-                Text([item.site, item.at.flatMap(Day.instant).map(age)].compactMap { $0 }.joined(separator: ", ")).font(.manrope(11)).foregroundStyle(Color.sage)
+                Text([item.site, item.at.flatMap(Day.instant).map(age)].compactMap { $0 }.joined(separator: ", ")).font(.manrope(11)).foregroundStyle(palette.muted)
             }
             .lineLimit(1)
         }

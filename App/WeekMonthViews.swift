@@ -3,6 +3,7 @@ import SwiftUI
 func hoursText(_ hours: Double) -> String { hours.formatted(.number.precision(.fractionLength(0...1))) + " h" }
 
 struct WeekView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Binding var day: Date
     @Binding var tab: AppTab
@@ -22,7 +23,7 @@ struct WeekView: View {
                 Spacer()
                 Text(hoursText(AlarmPlanner.hours(store.snapshot.events, from: monday, to: next)) + " of work")
             }
-            .foregroundStyle(Color.sage)
+            .foregroundStyle(palette.muted)
             .padding(.bottom, 12)
             ForEach(days, id: \.self) { date in
                 Button {
@@ -38,6 +39,7 @@ struct WeekView: View {
 }
 
 private struct WeekRow: View {
+    @Environment(\.palette) private var palette
     var date: Date
     var events: [CalendarEvent]
     var dayOff: Bool
@@ -46,9 +48,9 @@ private struct WeekRow: View {
         let shift = events.first(where: \.isShift)
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(date, format: .dateTime.weekday(.abbreviated)).font(.manrope(14)).foregroundStyle(Color.sage)
+                Text(date, format: .dateTime.weekday(.abbreviated)).font(.manrope(14)).foregroundStyle(palette.muted)
                 Text(date, format: .dateTime.day()).font(.manrope(25, .semibold))
-                    .foregroundStyle(Calendar.current.isDateInToday(date) ? Color.lime : shift == nil ? .sage : .cream)
+                    .foregroundStyle(Calendar.current.isDateInToday(date) ? palette.accent : shift == nil ? palette.muted : palette.text)
             }
             .frame(width: 48, alignment: .leading)
             VStack(alignment: .leading, spacing: 7) {
@@ -56,11 +58,11 @@ private struct WeekRow: View {
                     Text(shift.start.clock + "–" + shift.end.clock).font(.manrope(17, .semibold))
                     ShiftBar(shift: shift, date: date)
                 } else if dayOff {
-                    Text("Day off").foregroundStyle(Color.sage)
+                    Text("Day off").foregroundStyle(palette.muted)
                 }
                 ForEach(events.filter { !$0.isRota }) { event in
                     HStack(spacing: 8) {
-                        Circle().fill(event.color).frame(width: 7, height: 7)
+                        Circle().fill(palette.color(event)).frame(width: 7, height: 7)
                         Text((event.isAllDay ? "" : event.start.clock + " ") + event.displayTitle).font(.manrope(15)).lineLimit(1)
                     }
                 }
@@ -75,14 +77,15 @@ private struct WeekRow: View {
 
 /// The shift against the whole day, from midnight to midnight.
 struct ShiftBar: View {
+    @Environment(\.palette) private var palette
     var shift: CalendarEvent
     var date: Date
 
     var body: some View {
         GeometryReader { geometry in
             let arc = Day.arc(from: shift.start, to: shift.end, on: date, .current) ?? (0, 0)
-            Capsule().fill(Color.track)
-            Capsule().fill(LinearGradient(colors: [.lime, .leaf], startPoint: .leading, endPoint: .trailing))
+            Capsule().fill(palette.track)
+            Capsule().fill(LinearGradient(colors: [palette.accent, palette.accentDeep], startPoint: .leading, endPoint: .trailing))
                 .frame(width: geometry.size.width * (arc.1 - arc.0))
                 .offset(x: geometry.size.width * arc.0)
         }
@@ -92,6 +95,7 @@ struct ShiftBar: View {
 }
 
 struct MonthView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Binding var day: Date
     @Binding var sheet: AppSheet?
@@ -105,19 +109,19 @@ struct MonthView: View {
             Button("Month after", systemImage: "chevron.right") { step(1) }.labelStyle(.iconOnly)
         } content: {
             Text(hoursText(AlarmPlanner.hours(store.snapshot.events, from: month.start, to: month.end)) + " of work")
-                .foregroundStyle(Color.sage).padding(.bottom, 12)
+                .foregroundStyle(palette.muted).padding(.bottom, 12)
             MonthGrid(month: day, events: store.events, daysOff: store.daysOff, bothOff: Set(store.snapshot.bothOff), selected: day, cell: 44) { day = $0 }
             HStack(spacing: 20) {
-                Label { Text("Shift") } icon: { RoundedRectangle(cornerRadius: 4).fill(Color.lime).frame(width: 14, height: 14) }
-                Label { Text("Day off") } icon: { RoundedRectangle(cornerRadius: 4).stroke(Color.sage, lineWidth: 1.5).frame(width: 14, height: 14) }
-                if !store.snapshot.bothOff.isEmpty { Label { Text("Both off") } icon: { Image(systemName: "heart.fill").foregroundStyle(Color.rose) } }
+                Label { Text("Shift") } icon: { RoundedRectangle(cornerRadius: 4).fill(palette.accent).frame(width: 14, height: 14) }
+                Label { Text("Day off") } icon: { RoundedRectangle(cornerRadius: 4).stroke(palette.muted, lineWidth: 1.5).frame(width: 14, height: 14) }
+                if !store.snapshot.bothOff.isEmpty { Label { Text("Both off") } icon: { Image(systemName: "heart.fill").foregroundStyle(palette.heart) } }
             }
-            .font(.manrope(14)).foregroundStyle(Color.sage).padding(.vertical, 16)
+            .font(.manrope(14)).foregroundStyle(palette.muted).padding(.vertical, 16)
             Text(day, format: .dateTime.weekday(.wide).day().month(.wide)).font(.manrope(19, .bold)).padding(.bottom, 8)
             ForEach(events) { event in
                 Button { sheet = .event(event) } label: { EventRow(event: event) }
             }
-            if events.isEmpty { Text("No events").foregroundStyle(Color.sage).row() }
+            if events.isEmpty { Text("No events").foregroundStyle(palette.muted).row() }
         }
         .buttonStyle(.plain)
     }

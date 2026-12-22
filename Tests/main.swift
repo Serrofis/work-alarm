@@ -131,9 +131,12 @@ stored.take(calendars: [HubCalendar(id: "personal")], now: now.addingTimeInterva
 check(stored.calendars.map(\.id) == ["personal"] && stored.missing == [:], "it goes after a day")
 
 let access = WidgetAccess(connection: Connection(link: URL(string: "workalarm://connect?url=https%3A%2F%2Fexample.com&token=k&scope=calendar")!)!,
-                          hidden: ["g1:x"], leads: [30], skipped: [now], alarmsOff: [])
+                          hidden: ["g1:x"], leads: [30], skipped: [now], alarmsOff: [], theme: .sapphire)
 check(WidgetAccess(code: " " + access.code + "\n") == access, "a pasted widget key reads back the same")
 check(WidgetAccess(code: String(access.code.dropLast(9))) == nil, "half a widget key is refused")
+var older = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(access)) as! [String: Any]
+older["theme"] = nil
+check(WidgetAccess(code: try! JSONSerialization.data(withJSONObject: older).base64EncodedString())?.leads == [30], "a key from before the colours still works")
 
 // The front page. 22 December 2026, 12:00 in Athens.
 func clock(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date { athens.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))! }

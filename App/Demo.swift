@@ -39,12 +39,14 @@ struct WidgetSourceGallery: View {
         Group {
             if let snapshot = reading?.snapshot { WidgetGallery(page: page, snapshot: snapshot) } else { Text(reading?.problem ?? "Reading") }
         }
+        .environment(\.palette, (Store.shared.settings.theme ?? .forest).palette)
         .task { reading = await WidgetSource.shared.read(pasted: Store.shared.widgetAccess?.code) }
     }
 }
 
 /// The widgets at their real sizes, for screenshots.
 struct WidgetGallery: View {
+    @Environment(\.palette) private var palette
     var page: Int
     var snapshot = Store.shared.snapshot
     private let tomorrow = Calendar.current.startOfDay(for: .now).addingTimeInterval(29 * 3600)
@@ -57,8 +59,8 @@ struct WidgetGallery: View {
                 card(364, 170) { TodayView(now: tomorrow, snapshot: snapshot) }
                 card(364, 170) { WeekWidgetView(now: .now, snapshot: snapshot) }
             } else if page == 3 {   // The iPhone 12 mini's sizes, the smallest there are.
-                FrontPageView(now: .now, snapshot: snapshot, spot: .bothOff).frame(width: 329, height: 345).background(Color.forest).clipShape(.rect(cornerRadius: 22))
-                NewsWidgetView(now: .now, snapshot: snapshot).frame(width: 329, height: 155).background(Color.forest).clipShape(.rect(cornerRadius: 22))
+                FrontPageView(now: .now, snapshot: snapshot, spot: .bothOff).frame(width: 329, height: 345).background(palette.backdrop).clipShape(.rect(cornerRadius: 22))
+                NewsWidgetView(now: .now, snapshot: snapshot).frame(width: 329, height: 155).background(palette.backdrop).clipShape(.rect(cornerRadius: 22))
             } else {
                 dial(.both, .systemLarge)
                 card(364, 382) { MonthWidgetView(now: .now, snapshot: snapshot) }
@@ -66,16 +68,16 @@ struct WidgetGallery: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.gray)
-        .foregroundStyle(Color.cream)
+        .foregroundStyle(palette.text)
     }
 
     private func dial(_ show: DialContent, _ family: WidgetFamily) -> some View {
         let large = family == .systemLarge
         return DialWidgetView(family: family, entry: Entry(date: tomorrow, snapshot: snapshot, show: show), snapshot: snapshot)
-            .frame(width: large ? 364 : 170, height: large ? 382 : 170).background(Color.forest, in: .rect(cornerRadius: 26))
+            .frame(width: large ? 364 : 170, height: large ? 382 : 170).background(palette.backdrop, in: .rect(cornerRadius: 26))
     }
     private func card(_ width: CGFloat, _ height: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
-        content().padding(16).frame(width: width, height: height).background(Color.forest, in: .rect(cornerRadius: 26))
+        content().padding(16).frame(width: width, height: height).background(palette.backdrop, in: .rect(cornerRadius: 26))
     }
 }
 #endif

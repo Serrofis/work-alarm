@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The day as a 24-hour ring with midnight at the top: shift, other events and alarms.
 struct DayDial: View {
+    @Environment(\.palette) private var palette
     var day: Date
     var events: [CalendarEvent]
     var alarms: [Date]
@@ -17,12 +18,12 @@ struct DayDial: View {
             let line = size * 0.08
             let radius = size / 2 - line / 2 - (showsHours ? size * 0.09 : 0)
             ZStack {
-                Circle().stroke(Color.track, lineWidth: line).frame(width: radius * 2)
+                Circle().stroke(palette.track, lineWidth: line).frame(width: radius * 2)
                 ForEach(events.filter { !$0.isAllDay }) { event in
                     if let arc = Day.arc(from: event.start, to: event.end, on: day, calendar) {
                         ring(arc, radius, line).foregroundStyle(event.isRota
-                            ? AnyShapeStyle(LinearGradient(colors: [.lime, .leaf], startPoint: .topTrailing, endPoint: .bottomLeading))
-                            : AnyShapeStyle(event.color))
+                            ? AnyShapeStyle(LinearGradient(colors: [palette.accent, palette.accentDeep], startPoint: .topTrailing, endPoint: .bottomLeading))
+                            : AnyShapeStyle(palette.color(event)))
                     }
                 }
                 Canvas { context, canvas in
@@ -40,10 +41,10 @@ struct DayDial: View {
                     let inner = radius - line / 2, outer = radius + line / 2
                     for hour in 0..<24 {
                         let main = hour % 6 == 0
-                        tick(Double(hour) / 24, inner - 6, inner - (main ? 13 : 9), .sage.opacity(main ? 1 : 0.5), main ? 2 : 1)
+                        tick(Double(hour) / 24, inner - 6, inner - (main ? 13 : 9), palette.muted.opacity(main ? 1 : 0.5), main ? 2 : 1)
                     }
                     for hour in showsHours ? [0, 6, 12, 18] : [] {
-                        let text = Text(String(format: "%02d", hour)).font(.manrope(size * 0.045)).foregroundStyle(Color.sage)
+                        let text = Text(String(format: "%02d", hour)).font(.manrope(size * 0.045)).foregroundStyle(palette.muted)
                         context.draw(text, at: point(Double(hour) / 24, outer + size * 0.05))
                     }
                     for alarm in alarms {
@@ -53,7 +54,7 @@ struct DayDial: View {
                     if let now, let arc = Day.arc(from: now, to: now.addingTimeInterval(60), on: day, calendar) {
                         let dot = point(arc.0, radius)
                         context.fill(Path(ellipseIn: CGRect(x: dot.x - 6, y: dot.y - 6, width: 12, height: 12)), with: .color(.white))
-                        context.stroke(Path(ellipseIn: CGRect(x: dot.x - 6, y: dot.y - 6, width: 12, height: 12)), with: .color(.forest), lineWidth: 2)
+                        context.stroke(Path(ellipseIn: CGRect(x: dot.x - 6, y: dot.y - 6, width: 12, height: 12)), with: .color(palette.background), lineWidth: 2)
                     }
                 }
             }

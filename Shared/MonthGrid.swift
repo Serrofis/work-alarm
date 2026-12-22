@@ -2,6 +2,7 @@ import SwiftUI
 
 /// A month from Monday, with shifts filled in, days off outlined and dots for other events.
 struct MonthGrid: View {
+    @Environment(\.palette) private var palette
     var month: Date
     var events: [CalendarEvent]
     var daysOff: Set<String>
@@ -19,7 +20,7 @@ struct MonthGrid: View {
         Grid(horizontalSpacing: 5, verticalSpacing: 5) {
             GridRow {
                 ForEach(0..<7, id: \.self) { column in
-                    Text(calendar.shortStandaloneWeekdaySymbols[(column + 1) % 7]).font(.manrope(12)).foregroundStyle(Color.sage)
+                    Text(calendar.shortStandaloneWeekdaySymbols[(column + 1) % 7]).font(.manrope(12)).foregroundStyle(palette.muted)
                 }
             }
             ForEach(0..<days.count / 7, id: \.self) { week in
@@ -43,14 +44,14 @@ struct MonthGrid: View {
         let box = RoundedRectangle(cornerRadius: cell * 0.24)
         return Text(date, format: .dateTime.day())
             .font(.manrope(cell * 0.38, shift || calendar.isDateInToday(date) ? .bold : .medium))
-            .foregroundStyle(shift ? Color.forest : calendar.isDateInToday(date) ? .lime : .cream)
+            .foregroundStyle(shift ? palette.background : calendar.isDateInToday(date) ? palette.accent : palette.text)
             .frame(maxWidth: .infinity, minHeight: cell, maxHeight: cell)
-            .background(shift ? Color.lime : .clear, in: box)
-            .overlay { if off { box.strokeBorder(Color.track, lineWidth: 2) } }
+            .background(shift ? palette.accent : .clear, in: box)
+            .overlay { if off { box.strokeBorder(palette.track, lineWidth: 2) } }
             .overlay { if isSelected { box.strokeBorder(Color.white, lineWidth: 2.5) } }
             .overlay(alignment: .bottom) {
-                if both { Image(systemName: "heart.fill").font(.system(size: cell * 0.17)).foregroundStyle(Color.rose).padding(.bottom, 3) }
-                else if busy { Circle().fill(shift ? Color.forest : .peach).frame(width: 5, height: 5).padding(.bottom, 4) }
+                if both { Image(systemName: "heart.fill").font(.system(size: cell * 0.17)).foregroundStyle(palette.heart).padding(.bottom, 3) }
+                else if busy { Circle().fill(shift ? palette.background : palette.event).frame(width: 5, height: 5).padding(.bottom, 4) }
             }
             .contentShape(.rect)
             .accessibilityElement()

@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SearchView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     @Binding var day: Date
@@ -28,15 +29,15 @@ struct SearchView: View {
                                 LabeledContent(event.displayTitle, value: event.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
                             }
                         }
-                        if events.isEmpty { Text("No matches").foregroundStyle(Color.sage) }
+                        if events.isEmpty { Text("No matches").foregroundStyle(palette.muted) }
                     }
                     Section("Tasks") {
                         ForEach(tasks) { LabeledContent($0.title, value: $0.done ? "Done" : Day.dueLabel($0.due, now: .now, .current)) }
-                        if tasks.isEmpty { Text("No matches").foregroundStyle(Color.sage) }
+                        if tasks.isEmpty { Text("No matches").foregroundStyle(palette.muted) }
                     }
                 } else {
                     let end = store.window.upperBound.addingTimeInterval(-1)
-                    Text("Searches tasks, and events from \(store.window.lowerBound.formatted(.dateTime.month(.wide).year())) to \(end.formatted(.dateTime.month(.wide).year())).").foregroundStyle(Color.sage)
+                    Text("Searches tasks, and events from \(store.window.lowerBound.formatted(.dateTime.month(.wide).year())) to \(end.formatted(.dateTime.month(.wide).year())).").foregroundStyle(palette.muted)
                 }
             }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Events and tasks")
@@ -48,6 +49,7 @@ struct SearchView: View {
 }
 
 struct SettingsView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
@@ -55,6 +57,23 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Colours", selection: Binding(get: { store.settings.theme ?? .forest }, set: { store.settings.theme = $0 })) {
+                        ForEach(Theme.allCases) { theme in
+                            HStack {
+                                Text(theme.name)
+                                Spacer()
+                                Swatch(palette: theme.palette)
+                            }
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("Colours")
+                } footer: {
+                    Text("Widgets follow this when they can. To choose for one widget, hold it and tap Edit Widget.")
+                }
                 Section("Calendars") {
                     ForEach(store.snapshot.calendars) { calendar in
                         Toggle(calendar.name, isOn: Binding(
@@ -63,7 +82,7 @@ struct SettingsView: View {
                                 if on { store.settings.hiddenCalendars.remove(calendar.id) } else { store.settings.hiddenCalendars.insert(calendar.id) }
                             }))
                     }
-                    if store.snapshot.calendars.isEmpty { Text("Not connected yet").foregroundStyle(Color.sage) }
+                    if store.snapshot.calendars.isEmpty { Text("Not connected yet").foregroundStyle(palette.muted) }
                 }
                 Section {
                     Picker("Before events", selection: $store.settings.reminders.eventMinutes) {
@@ -105,5 +124,22 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+private struct Swatch: View {
+    var palette: Palette
+
+    var body: some View {
+        HStack(spacing: 0) {
+            palette.background
+            palette.accent
+            palette.accentDeep
+            palette.event
+        }
+        .frame(width: 72, height: 22)
+        .clipShape(.capsule)
+        .overlay { Capsule().strokeBorder(.white.opacity(0.25)) }
+        .accessibilityHidden(true)
     }
 }

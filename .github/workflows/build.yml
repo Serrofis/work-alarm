@@ -62,9 +62,17 @@ jobs:
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab widgetSource
           sleep 8
           xcrun simctl io "$device" screenshot shots/source.png
-          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab front
-          sleep 8
-          xcrun simctl io "$device" screenshot shots/front.png
+          for theme in forest champagne sapphire oxblood aubergine graphite deepSea; do
+            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab front -theme $theme
+            sleep 5
+            xcrun simctl io "$device" screenshot shots/front-$theme.png
+          done
+          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -theme champagne -sheet settings
+          sleep 6
+          xcrun simctl io "$device" screenshot shots/settings.png
+          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -theme champagne -offset 1
+          sleep 6
+          xcrun simctl io "$device" screenshot shots/day-champagne.png
           for tab in week month alarms widgets widgets2 day; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab -offset 1
             sleep 6

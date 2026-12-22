@@ -29,9 +29,15 @@ struct RootView: View {
     }
 
     @ObservedObject private var store = Store.shared
+    private var palette: Palette { store.settings.theme?.palette ?? .forest }
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .day
     @State private var day = RootView.firstDay
-    @State private var sheet: AppSheet?
+    @State private var sheet: AppSheet? = {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "sheet") == "settings" { return .settings }   // For screenshots.
+        #endif
+        return nil
+    }()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -40,9 +46,10 @@ struct RootView: View {
             Tab("Month", systemImage: "calendar", value: .month) { MonthView(day: $day, sheet: $sheet) }
             Tab("Alarms", systemImage: "alarm", value: .alarms) { AlarmsView() }
         }
-        .tint(.lime)
-        .foregroundStyle(Color.cream)
+        .tint(palette.accent)
+        .foregroundStyle(palette.text)
         .font(.manrope(17))
+        .environment(\.palette, palette)
         .sheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
@@ -55,7 +62,8 @@ struct RootView: View {
                 }
             }
             .preferredColorScheme(.dark)
-            .tint(.lime)
+            .tint(palette.accent)
+            .environment(\.palette, palette)
         }
         .onChange(of: day) { Task { await store.show(month: day) } }
     }
@@ -63,6 +71,7 @@ struct RootView: View {
 
 /// The shared frame of each tab: forest background, title and anything that needs attention.
 struct Page<Trailing: View, Content: View>: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     var title: String
     @ViewBuilder var trailing: Trailing
@@ -79,15 +88,15 @@ struct Page<Trailing: View, Content: View>: View {
                 .frame(minHeight: 44)
                 .padding(.bottom, 8)
                 if let problem = store.problem {
-                    Label(problem, systemImage: "exclamationmark.triangle").notice(.peach)
+                    Label(problem, systemImage: "exclamationmark.triangle").notice(palette.event)
                 } else if let connection = store.connection, !connection.opensCalendar {
-                    Label("Only your shifts are connected. To add events and tasks, tap Connect iPhone app in the web calendar's menu.", systemImage: "link").notice(.lime)
+                    Label("Only your shifts are connected. To add events and tasks, tap Connect iPhone app in the web calendar's menu.", systemImage: "link").notice(palette.accent)
                 }
                 if !store.shiftChanges.isEmpty {
                     Button { store.shiftChanges = [] } label: {
                         Label("Your shifts changed\n" + store.shiftChanges.joined(separator: "\n"), systemImage: "arrow.triangle.2.circlepath")
                     }
-                    .notice(.lime)
+                    .notice(palette.accent)
                     .accessibilityHint("Dismisses this")
                 }
                 content
@@ -95,39 +104,53 @@ struct Page<Trailing: View, Content: View>: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
-        .background(Color.forest)
+        .background(palette.backdrop.ignoresSafeArea())
         .refreshable { await store.sync() }
     }
 }
 
 extension View {
-    func notice(_ color: Color) -> some View {
-        font(.manrope(15))
+    func notice(_ color: Color) -> some View { modifier(Notice(color: color)) }
+    /// A row on a hairline, tall enough to tap.
+    func row() -> some View { modifier(Row()) }
+}
+
+private struct Notice: ViewModifier {
+    @Environment(\.palette) private var palette
+    var color: Color
+
+    func body(content: Content) -> some View {
+        content.font(.manrope(15))
             .foregroundStyle(color)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .background(Color.raised, in: .rect(cornerRadius: 14))
+            .background(palette.raised, in: .rect(cornerRadius: 14))
             .padding(.bottom, 14)
     }
-    /// A row on a hairline, tall enough to tap.
-    func row() -> some View {
-        frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+}
+
+private struct Row: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             .contentShape(.rect)
-            .overlay(alignment: .top) { Color.hairline.frame(height: 1) }
+            .overlay(alignment: .top) { palette.line.frame(height: 1) }
     }
 }
 
 struct EventRow: View {
+    @Environment(\.palette) private var palette
     var event: CalendarEvent
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle().fill(event.color).frame(width: 10, height: 10)
+            Circle().fill(palette.color(event)).frame(width: 10, height: 10)
             Text(event.displayTitle).lineLimit(1)
-            if event.isShared { Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color.rose).accessibilityLabel("Shared") }
+            if event.isShared { Image(systemName: "heart.fill").font(.caption).foregroundStyle(palette.heart).accessibilityLabel("Shared") }
             Spacer()
-            Text(event.isAllDay ? "All day" : event.start.clock + "–" + event.end.clock).foregroundStyle(Color.sage)
+            Text(event.isAllDay ? "All day" : event.start.clock + "–" + event.end.clock).foregroundStyle(palette.muted)
         }
         .row()
     }

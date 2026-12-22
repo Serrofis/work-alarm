@@ -9,6 +9,8 @@ struct Settings: Codable, Equatable {
     /// Times of single alarms that are switched off.
     var alarmsOff: Set<Date> = []
     var reminders = ReminderSettings()
+    /// Optional, so that settings saved before there was a choice still load.
+    var theme: Theme?
 }
 
 @MainActor
@@ -46,6 +48,9 @@ final class Store: ObservableObject {
         var saved = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
         saved.skipped = saved.skipped.filter { $0 > .now }
         saved.alarmsOff = saved.alarmsOff.filter { $0 > .now }
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "theme") { saved.theme = Theme(rawValue: name) }   // For screenshots.
+        #endif
         settings = saved
         snapshot = SnapshotStore.load() ?? Snapshot(saved: .distantPast)
         connection = Keychain.load(Connection.self, .connection)
@@ -71,7 +76,7 @@ final class Store: ObservableObject {
 
     var widgetAccess: WidgetAccess? {
         connection.map {
-            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff)
+            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, theme: settings.theme)
         }
     }
 
@@ -157,7 +162,7 @@ final class Store: ObservableObject {
         if snapshot.saved != .distantPast {
             plan()
             do {
-                let result = try await AlarmSetter.apply(snapshot.alarms)
+                let result = try await AlarmSetter.apply(snapshot.alarms, tint: (settings.theme ?? .forest).palette.accentDeep)
                 snapshot.alarms = result.set
                 if let problem = result.problem { problems.insert(problem, at: 0) }
             } catch {
@@ -167,6 +172,7 @@ final class Store: ObservableObject {
         }
         await Notifier.apply(ReminderPlanner.plan(events: events, tasks: snapshot.tasks, settings: settings.reminders, now: .now, calendar))
         snapshot.hidden = settings.hiddenCalendars
+        snapshot.theme = settings.theme
         SnapshotStore.save(snapshot)
         if let widgetAccess, SnapshotStore.sharedFolder == nil { _ = Keychain.save(widgetAccess, .widgetKey) }
         WidgetCenter.shared.reloadAllTimelines()

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct EventEditor: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     var event: CalendarEvent?
@@ -31,7 +32,7 @@ struct EventEditor: View {
         let locked = event?.lockedReason
         NavigationStack {
             Form {
-                if let locked { Section { Label(locked, systemImage: "lock").foregroundStyle(Color.sage) } }
+                if let locked { Section { Label(locked, systemImage: "lock").foregroundStyle(palette.muted) } }
                 Group {
                     Section {
                         TextField("Title", text: $draft.title)
@@ -93,6 +94,7 @@ func reminderLabel(_ minutes: Int) -> String {
 }
 
 struct TaskEditor: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     var task: TaskItem?
@@ -116,7 +118,7 @@ struct TaskEditor: View {
         let locked = task?.repeating ?? false
         NavigationStack {
             Form {
-                if locked { Label("Repeating tasks can't be changed here yet.", systemImage: "lock").foregroundStyle(Color.sage) }
+                if locked { Label("Repeating tasks can't be changed here yet.", systemImage: "lock").foregroundStyle(palette.muted) }
                 Group {
                     TextField("Task", text: $title, axis: .vertical)
                     Section {
@@ -166,7 +168,7 @@ private struct EditorBar: ViewModifier {
                 if showSave { ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!canSave) } }
             }
             .safeAreaInset(edge: .bottom) {
-                if showSave, let problem = store.problem { Text(problem).font(.footnote).foregroundStyle(Color.peach).padding() }
+                if showSave, let problem = store.problem { Text(problem).font(.footnote).foregroundStyle(palette.event).padding() }
             }
     }
 }

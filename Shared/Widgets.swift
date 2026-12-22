@@ -7,6 +7,7 @@ struct Entry: TimelineEntry {
     var snapshot: Snapshot?
     var show = DialContent.both
     var spot = OpenSpot.bothOff
+    var colours = Colours.app
     /// What to show while there is no data.
     var problem: String?
 }
@@ -22,16 +23,16 @@ enum Timelines {
         return [now] + dates.filter { $0 > now && $0 < end }.sorted()
     }
 
-    static func timeline(pasted: String? = nil, show: DialContent = .both) async -> Timeline<Entry> {
+    static func timeline(pasted: String? = nil, show: DialContent = .both, colours: Colours) async -> Timeline<Entry> {
         let reading = await WidgetSource.shared.read(pasted: pasted)
-        let entries = dates(reading.snapshot, now: .now).map { Entry(date: $0, snapshot: reading.snapshot, show: show, problem: reading.problem) }
+        let entries = dates(reading.snapshot, now: .now).map { Entry(date: $0, snapshot: reading.snapshot, show: show, colours: colours, problem: reading.problem) }
         return Timeline(entries: entries, policy: reading.readsHub ? .after(.now.addingTimeInterval(3600)) : .atEnd)
     }
 
-    static func current(pasted: String? = nil, show: DialContent = .both, preview: Bool) async -> Entry {
-        if preview { return Entry(date: .now, snapshot: sample, show: show) }
+    static func current(pasted: String? = nil, show: DialContent = .both, colours: Colours, preview: Bool) async -> Entry {
+        if preview { return Entry(date: .now, snapshot: sample, show: show, colours: colours) }
         let reading = await WidgetSource.shared.read(pasted: pasted)
-        return Entry(date: .now, snapshot: reading.snapshot, show: show, problem: reading.problem)
+        return Entry(date: .now, snapshot: reading.snapshot, show: show, colours: colours, problem: reading.problem)
     }
 
     static var sample: Snapshot {
@@ -50,14 +51,30 @@ enum Timelines {
     }
 }
 
-struct Provider: TimelineProvider {
+/// The colours of one widget: the app's, or its own.
+enum Colours: String, AppEnum {
+    case app, forest, champagne, sapphire, oxblood, aubergine, graphite, deepSea
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Colours"
+    static let caseDisplayRepresentations: [Colours: DisplayRepresentation] = [
+        .app: "Same as the app", .forest: "Forest", .champagne: "Black and champagne", .sapphire: "Midnight sapphire", .oxblood: "Oxblood",
+        .aubergine: "Aubergine", .graphite: "Graphite and ice", .deepSea: "Deep sea and copper",
+    ]
+
+    func palette(app: Theme?) -> Palette { (Theme(rawValue: rawValue) ?? app ?? .forest).palette }
+}
+
+struct ColourOptions: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Colours"
+    @Parameter(title: "Colours", default: .app) var colours: Colours
+}
+
+struct Provider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Timelines.sample) }
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        let preview = context.isPreview
-        Task { completion(await Timelines.current(preview: preview)) }
+    func snapshot(for options: ColourOptions, in context: Context) async -> Entry {
+        await Timelines.current(colours: options.colours, preview: context.isPreview)
     }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        Task { completion(await Timelines.timeline()) }
+    func timeline(for options: ColourOptions, in context: Context) async -> Timeline<Entry> {
+        await Timelines.timeline(colours: options.colours)
     }
 }
 
@@ -74,15 +91,16 @@ struct DialOptions: WidgetConfigurationIntent {
     @Parameter(title: "Show", default: .both) var show: DialContent
     /// Only for installs where the app and the widgets can't share data.
     @Parameter(title: "Key, if asked for") var key: String?
+    @Parameter(title: "Colours", default: .app) var colours: Colours
 }
 
 struct DialProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Timelines.sample) }
     func snapshot(for options: DialOptions, in context: Context) async -> Entry {
-        await Timelines.current(pasted: options.key, show: options.show, preview: context.isPreview)
+        await Timelines.current(pasted: options.key, show: options.show, colours: options.colours, preview: context.isPreview)
     }
     func timeline(for options: DialOptions, in context: Context) async -> Timeline<Entry> {
-        await Timelines.timeline(pasted: options.key, show: options.show)
+        await Timelines.timeline(pasted: options.key, show: options.show, colours: options.colours)
     }
 }
 
@@ -99,6 +117,7 @@ struct DialWidget: Widget {
 }
 
 struct DialWidgetView: View {
+    @Environment(\.palette) private var palette
     var family: WidgetFamily
     var entry: Entry
     var snapshot: Snapshot
@@ -117,7 +136,7 @@ struct DialWidgetView: View {
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(events.filter { $0.end > entry.date }.prefix(entry.show == .both ? 2 : 4)) { event in
                     HStack(spacing: 7) {
-                        Circle().fill(event.color).frame(width: 7, height: 7)
+                        Circle().fill(palette.color(event)).frame(width: 7, height: 7)
                         Text((event.isAllDay ? "" : event.start.clock + " ") + event.displayTitle).lineLimit(1)
                     }
                 }
@@ -129,15 +148,15 @@ struct DialWidgetView: View {
             VStack(spacing: 0) {
                 if entry.show == .tasks {
                     Text("\(tasks.count)").font(.manrope(32, .semibold))
-                    Text("to do").foregroundStyle(Color.sage)
+                    Text("to do").foregroundStyle(palette.muted)
                 } else {
                     if let current {
-                        Text(current.displayTitle).foregroundStyle(Color.sage).lineLimit(1)
+                        Text(current.displayTitle).foregroundStyle(palette.muted).lineLimit(1)
                         Text(current.start > entry.date ? current.start.clock : "to " + current.end.clock).font(.manrope(20, .semibold)).lineLimit(1)
                     } else {
                         Text("Free").font(.manrope(20, .semibold))
                     }
-                    if entry.show == .both && !tasks.isEmpty { Text("\(tasks.count) to do").foregroundStyle(Color.lime) }
+                    if entry.show == .both && !tasks.isEmpty { Text("\(tasks.count) to do").foregroundStyle(palette.accent) }
                 }
             }
             .font(.manrope(11))
@@ -150,7 +169,7 @@ struct DialWidgetView: View {
 
 struct NextShiftWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "nextShift", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "nextShift", intent: ColourOptions.self, provider: Provider()) { entry in
             Frame(entry: entry) { NextShiftView(family: $1, now: entry.date, snapshot: $0) }
         }
         .configurationDisplayName("Next shift")
@@ -160,6 +179,7 @@ struct NextShiftWidget: Widget {
 }
 
 struct NextShiftView: View {
+    @Environment(\.palette) private var palette
     var family: WidgetFamily
     var now: Date
     var snapshot: Snapshot
@@ -188,12 +208,12 @@ struct NextShiftView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             default:
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Next shift").font(.manrope(13)).foregroundStyle(Color.sage)
+                    Text("Next shift").font(.manrope(13)).foregroundStyle(palette.muted)
                     Text(shift.start.clock).font(.manrope(39, .bold)).lineLimit(1).minimumScaleFactor(0.7)
                     Text(day).font(.manrope(15))
-                    Text(shift.start, style: .relative).font(.manrope(13)).foregroundStyle(Color.sage).lineLimit(1)
+                    Text(shift.start, style: .relative).font(.manrope(13)).foregroundStyle(palette.muted).lineLimit(1)
                     Spacer(minLength: 0)
-                    Text(alarm.map { "Alarm \($0)" } ?? "No alarm").font(.manrope(14, .semibold)).foregroundStyle(alarm == nil ? Color.peach : .lime)
+                    Text(alarm.map { "Alarm \($0)" } ?? "No alarm").font(.manrope(14, .semibold)).foregroundStyle(alarm == nil ? palette.event : palette.accent)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -211,6 +231,7 @@ struct NextShiftView: View {
 // MARK: Today and tasks
 
 struct TaskLine: View {
+    @Environment(\.palette) private var palette
     var task: TaskItem
     var now: Date
     var showDue = true
@@ -218,11 +239,11 @@ struct TaskLine: View {
     var body: some View {
         Button(intent: ToggleTask(taskID: task.id)) {
             HStack(spacing: 8) {
-                Image(systemName: "circle").foregroundStyle(Color.lime)
+                Image(systemName: "circle").foregroundStyle(palette.accent)
                 Text(task.title).lineLimit(1)
                 if showDue {
                     Spacer(minLength: 4)
-                    Text(Day.dueLabel(task.due, now: now, .current).replacingOccurrences(of: "in ", with: "")).foregroundStyle(Color.sage)
+                    Text(Day.dueLabel(task.due, now: now, .current).replacingOccurrences(of: "in ", with: "")).foregroundStyle(palette.muted)
                 }
             }
             .contentShape(.rect)
@@ -234,7 +255,7 @@ struct TaskLine: View {
 
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "today", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "today", intent: ColourOptions.self, provider: Provider()) { entry in
             Frame(entry: entry) { snapshot, _ in TodayView(now: entry.date, snapshot: snapshot) }
         }
         .configurationDisplayName("Today")
@@ -244,6 +265,7 @@ struct TodayWidget: Widget {
 }
 
 struct TodayView: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
 
@@ -254,26 +276,26 @@ struct TodayView: View {
                 Text(now, format: .dateTime.weekday(.abbreviated).day()).font(.manrope(17, .bold))
                 Spacer()
                 if let alarm = snapshot.nextAlarm(after: now) {
-                    Text((Calendar.current.isDate(alarm.fireDate, inSameDayAs: now) ? "Alarm " : alarm.fireDate.formatted(.dateTime.weekday(.abbreviated)) + " alarm ") + alarm.fireDate.clock).foregroundStyle(Color.lime)
+                    Text((Calendar.current.isDate(alarm.fireDate, inSameDayAs: now) ? "Alarm " : alarm.fireDate.formatted(.dateTime.weekday(.abbreviated)) + " alarm ") + alarm.fireDate.clock).foregroundStyle(palette.accent)
                 }
             }
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(events.prefix(3)) { event in
                         HStack(spacing: 8) {
-                            RoundedRectangle(cornerRadius: 2).fill(event.color).frame(width: 4, height: 28)
+                            RoundedRectangle(cornerRadius: 2).fill(palette.color(event)).frame(width: 4, height: 28)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(event.displayTitle).lineLimit(1)
-                                Text(event.isAllDay ? "All day" : event.start.clock + "–" + event.end.clock).font(.manrope(11)).foregroundStyle(Color.sage)
+                                Text(event.isAllDay ? "All day" : event.start.clock + "–" + event.end.clock).font(.manrope(11)).foregroundStyle(palette.muted)
                             }
                         }
                     }
-                    if events.isEmpty { Text("Nothing left today").foregroundStyle(Color.sage) }
+                    if events.isEmpty { Text("Nothing left today").foregroundStyle(palette.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 11) {
                     ForEach(snapshot.openTasks.prefix(4)) { TaskLine(task: $0, now: now) }
-                    if snapshot.openTasks.isEmpty { Text("No tasks").foregroundStyle(Color.sage) }
+                    if snapshot.openTasks.isEmpty { Text("No tasks").foregroundStyle(palette.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -285,7 +307,7 @@ struct TodayView: View {
 
 struct TasksWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "tasks", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "tasks", intent: ColourOptions.self, provider: Provider()) { entry in
             Frame(entry: entry) { snapshot, _ in TasksWidgetView(now: entry.date, snapshot: snapshot) }
         }
         .configurationDisplayName("Tasks")
@@ -295,6 +317,7 @@ struct TasksWidget: Widget {
 }
 
 struct TasksWidgetView: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
 
@@ -304,10 +327,10 @@ struct TasksWidgetView: View {
             HStack {
                 Text("Tasks").font(.manrope(17, .bold))
                 Spacer()
-                Text("\(tasks.count)").font(.manrope(17, .bold)).foregroundStyle(Color.lime)
+                Text("\(tasks.count)").font(.manrope(17, .bold)).foregroundStyle(palette.accent)
             }
             ForEach(tasks.prefix(4)) { TaskLine(task: $0, now: now) }
-            if tasks.isEmpty { Text("All done").foregroundStyle(Color.sage) }
+            if tasks.isEmpty { Text("All done").foregroundStyle(palette.muted) }
             Spacer(minLength: 0)
         }
         .font(.manrope(13))
@@ -318,7 +341,7 @@ struct TasksWidgetView: View {
 
 struct WeekWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "week", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "week", intent: ColourOptions.self, provider: Provider()) { entry in
             Frame(entry: entry) { snapshot, _ in WeekWidgetView(now: entry.date, snapshot: snapshot) }
         }
         .configurationDisplayName("My week")
@@ -328,6 +351,7 @@ struct WeekWidget: Widget {
 }
 
 struct WeekWidgetView: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
 
@@ -339,18 +363,18 @@ struct WeekWidgetView: View {
             HStack {
                 Text("Next 7 days").font(.manrope(17, .bold))
                 Spacer()
-                Text(left == 1 ? "1 shift to go" : "\(left) shifts to go").foregroundStyle(Color.sage)
+                Text(left == 1 ? "1 shift to go" : "\(left) shifts to go").foregroundStyle(palette.muted)
             }
             HStack(spacing: 5) {
                 ForEach(days, id: \.self) { day in
                     let shift = snapshot.shifts.first { calendar.isDate($0.start, inSameDayAs: day) }
                     VStack(spacing: 5) {
-                        Text(day, format: .dateTime.weekday(.abbreviated)).font(.manrope(11)).foregroundStyle(Color.sage)
-                        Text(day, format: .dateTime.day()).font(.manrope(19, .bold)).foregroundStyle(shift == nil ? Color.sage : .cream)
-                        Text(shift?.start.clock ?? "–").font(.manrope(12, .semibold)).foregroundStyle(shift == nil ? Color.sage : .lime)
+                        Text(day, format: .dateTime.weekday(.abbreviated)).font(.manrope(11)).foregroundStyle(palette.muted)
+                        Text(day, format: .dateTime.day()).font(.manrope(19, .bold)).foregroundStyle(shift == nil ? palette.muted : palette.text)
+                        Text(shift?.start.clock ?? "–").font(.manrope(12, .semibold)).foregroundStyle(shift == nil ? palette.muted : palette.accent)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(shift == nil ? Color.clear : .track, in: .rect(cornerRadius: 11))
+                    .background(shift == nil ? Color.clear : palette.track, in: .rect(cornerRadius: 11))
                 }
             }
         }
@@ -360,7 +384,7 @@ struct WeekWidgetView: View {
 
 struct MonthWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "month", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "month", intent: ColourOptions.self, provider: Provider()) { entry in
             Frame(entry: entry) { snapshot, _ in MonthWidgetView(now: entry.date, snapshot: snapshot) }
         }
         .configurationDisplayName("Month")
@@ -370,6 +394,7 @@ struct MonthWidget: Widget {
 }
 
 struct MonthWidgetView: View {
+    @Environment(\.palette) private var palette
     var now: Date
     var snapshot: Snapshot
 
@@ -380,7 +405,7 @@ struct MonthWidgetView: View {
                 Text(now, format: .dateTime.month(.wide)).font(.manrope(20, .bold))
                 Spacer()
                 Text(AlarmPlanner.hours(snapshot.events, from: month.start, to: month.end).formatted(.number.precision(.fractionLength(0...1))) + " h of work")
-                    .font(.manrope(13)).foregroundStyle(Color.sage)
+                    .font(.manrope(13)).foregroundStyle(palette.muted)
             }
             MonthGrid(month: now, events: snapshot.events, daysOff: Day.daysOff(snapshot.events, .current), bothOff: Set(snapshot.bothOff), selected: nil, cell: 38)
             Spacer(minLength: 0)
@@ -390,11 +415,13 @@ struct MonthWidgetView: View {
 
 // MARK: Shared frame
 
-/// The forest background, and what to show before the app has saved anything.
+/// The background, and what to show before the app has saved anything.
 struct Frame<Content: View>: View {
     @Environment(\.widgetFamily) private var family
     var entry: Entry
     @ViewBuilder var content: (Snapshot, WidgetFamily) -> Content
+
+    private var palette: Palette { entry.colours.palette(app: entry.snapshot?.theme) }
 
     var body: some View {
         Group {
@@ -402,10 +429,11 @@ struct Frame<Content: View>: View {
                 content(snapshot, family)
             } else {
                 Text(entry.problem ?? WidgetSource.help)
-                    .font(.manrope(13)).minimumScaleFactor(0.7).foregroundStyle(Color.sage).multilineTextAlignment(.center).padding(8)
+                    .font(.manrope(13)).minimumScaleFactor(0.7).foregroundStyle(palette.muted).multilineTextAlignment(.center).padding(8)
             }
         }
-        .foregroundStyle(Color.cream)
-        .containerBackground(Color.forest, for: .widget)
+        .foregroundStyle(palette.text)
+        .environment(\.palette, palette)
+        .containerBackground(palette.backdrop, for: .widget)
     }
 }

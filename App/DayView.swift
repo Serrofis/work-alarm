@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DayView: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Binding var day: Date
     @Binding var sheet: AppSheet?
@@ -20,18 +21,18 @@ struct DayView: View {
                 Button("Task", systemImage: "checkmark.circle") { sheet = .newTask }
             }
             .labelStyle(.iconOnly)
-            .foregroundStyle(Color.lime)
+            .foregroundStyle(palette.accent)
         } content: {
             HStack {
                 Button("Day before", systemImage: "chevron.left") { step(-1) }.labelStyle(.iconOnly).frame(width: 44, height: 36, alignment: .leading)
                 Spacer()
                 Button(calendar.isDateInToday(day) ? "Today" : "Back to today") { day = calendar.startOfDay(for: .now) }
-                    .foregroundStyle(calendar.isDateInToday(day) ? Color.sage : .lime)
+                    .foregroundStyle(calendar.isDateInToday(day) ? palette.muted : palette.accent)
                     .disabled(calendar.isDateInToday(day))
                 Spacer()
                 Button("Day after", systemImage: "chevron.right") { step(1) }.labelStyle(.iconOnly).frame(width: 44, height: 36, alignment: .trailing)
             }
-            .foregroundStyle(Color.sage)
+            .foregroundStyle(palette.muted)
 
             TimelineView(.everyMinute) { context in
                 DayDial(day: day, events: events, alarms: alarms.map(\.fireDate), now: calendar.isDateInToday(day) ? context.date : nil)
@@ -46,7 +47,7 @@ struct DayView: View {
 
             if !alarms.isEmpty {
                 HStack {
-                    Text("Alarms").foregroundStyle(Color.sage)
+                    Text("Alarms").foregroundStyle(palette.muted)
                     Spacer()
                     Text(alarms.map(\.fireDate.clock).joined(separator: "   ")).font(.manrope(17, .semibold))
                 }
@@ -56,10 +57,10 @@ struct DayView: View {
                 Button { sheet = .event(event) } label: { EventRow(event: event) }
             }
             if store.snapshot.bothOff.contains(Day.key(day, calendar)) {
-                Label("You're both off", systemImage: "heart.fill").foregroundStyle(Color.rose).row()
+                Label("You're both off", systemImage: "heart.fill").foregroundStyle(palette.heart).row()
             }
             if events.isEmpty {
-                Text("No events").foregroundStyle(Color.sage).row()
+                Text("No events").foregroundStyle(palette.muted).row()
             }
 
             TaskList(sheet: $sheet, showDone: $showDone).padding(.top, 22)
@@ -72,6 +73,7 @@ struct DayView: View {
 
 /// The words in the middle of the dial.
 struct DialText: View {
+    @Environment(\.palette) private var palette
     var day: Date
     var shift: CalendarEvent?
     var dayOff: Bool
@@ -86,7 +88,7 @@ struct DialText: View {
                     small(shift.start > now ? "Work in" : "Work ends in")
                     big(span((shift.start > now ? shift.start : shift.end).timeIntervalSince(now)))
                 }
-                Text(shift.start.clock + "–" + shift.end.clock).font(.manrope(16)).foregroundStyle(Color.lime)
+                Text(shift.start.clock + "–" + shift.end.clock).font(.manrope(16)).foregroundStyle(palette.accent)
             } else {
                 big(dayOff ? "Day off" : "No shift")
             }
@@ -94,11 +96,12 @@ struct DialText: View {
         .padding(56)
     }
 
-    private func small(_ text: String) -> some View { Text(text).font(.manrope(16)).foregroundStyle(Color.sage) }
+    private func small(_ text: String) -> some View { Text(text).font(.manrope(16)).foregroundStyle(palette.muted) }
     private func big(_ text: String) -> some View { Text(text).font(.manrope(35, .semibold)).lineLimit(1).minimumScaleFactor(0.5) }
 }
 
 struct TaskList: View {
+    @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @Binding var sheet: AppSheet?
     @Binding var showDone: Bool
@@ -109,12 +112,12 @@ struct TaskList: View {
             HStack {
                 Text("Tasks").font(.manrope(19, .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("\(open.count) to do").foregroundStyle(Color.sage)
+                Text("\(open.count) to do").foregroundStyle(palette.muted)
             }
             .padding(.bottom, 8)
             ForEach(open) { row($0) }
             if !done.isEmpty {
-                Button(showDone ? "Hide done" : "Show done (\(done.count))") { showDone.toggle() }.foregroundStyle(Color.sage).row()
+                Button(showDone ? "Hide done" : "Show done (\(done.count))") { showDone.toggle() }.foregroundStyle(palette.muted).row()
                 if showDone { ForEach(done) { row($0) } }
             }
         }
@@ -123,17 +126,17 @@ struct TaskList: View {
     private func row(_ task: TaskItem) -> some View {
         HStack(spacing: 0) {
             Button { Task { await store.toggle(taskID: task.id) } } label: {
-                Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.system(size: 21)).foregroundStyle(Color.lime)
+                Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.system(size: 21)).foregroundStyle(palette.accent)
                     .frame(width: 34, height: 46, alignment: .leading).contentShape(.rect)
             }
             .accessibilityLabel(task.done ? "Mark \(task.title) as not done" : "Mark \(task.title) as done")
             Button { sheet = .task(task) } label: {
                 HStack {
                     Text(task.title).strikethrough(task.done).lineLimit(2).multilineTextAlignment(.leading)
-                    if task.shared ?? false { Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color.rose).accessibilityLabel("Shared") }
+                    if task.shared ?? false { Image(systemName: "heart.fill").font(.caption).foregroundStyle(palette.heart).accessibilityLabel("Shared") }
                     Spacer()
                     let due = Day.dueLabel(task.due, now: .now, .current)
-                    Text(due).foregroundStyle(due.hasSuffix("late") && !task.done ? Color.peach : .sage)
+                    Text(due).foregroundStyle(due.hasSuffix("late") && !task.done ? palette.event : palette.muted)
                 }
                 .contentShape(.rect)
             }
