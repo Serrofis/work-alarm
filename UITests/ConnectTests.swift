@@ -25,7 +25,9 @@ final class ConnectTests: XCTestCase {
         print("TIMING shown after \(Date().timeIntervalSince(start)) s, \(allowed) permissions")
         XCTAssertTrue(shift.exists, "Nothing was drawn: \(app.debugDescription)")
 
+        continueAfterFailure = true
         checkLiveCards(app, springboard)
+        continueAfterFailure = false
 
         for tab in ["Week", "Month", "Alarms", "Day"] {
             let from = Date()
@@ -48,7 +50,7 @@ final class ConnectTests: XCTestCase {
             let found = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: seconds)
             print("TIMING \(text): \(found)")
             try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/\(picture).png"))
-            XCTAssertTrue(found, "Not on the Lock Screen: \(text) \(springboard.debugDescription)")
+            XCTAssertTrue(found, "Not on the Lock Screen: \(text)")
         }
         let lock = NSSelectorFromString("pressLockButton")
         /// The button switches the screen on or off, so it is pressed until a card shows.
@@ -66,13 +68,18 @@ final class ConnectTests: XCTestCase {
         if allow.exists { allow.tap() }
         sleep(75)
         wake()
-        shows("Card event, ends in", within: 30, "lock-started")
+        // iOS redraws the card some time after the event starts. The screen goes dark in between.
+        let from = Date()
+        let turned = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event, ends in'")).firstMatch
+        while !turned.waitForExistence(timeout: 25), Date().timeIntervalSince(from) < 180 { wake() }
+        print("TIMING turned after \(Date().timeIntervalSince(from)) s")
+        shows("Card event, ends in", within: 5, "lock-started")
         sleep(20)
         wake()
         shows("Later event in", within: 40, "lock-later")
 
         // The work alarm rings, and stopping it works.
-        shows("Work in 10 minutes", within: 100, "alarm")
+        shows("Work in 10 minutes", within: 330, "alarm")
         let stop = springboard.buttons.matching(NSPredicate(format: "label ==[c] 'Stop'")).firstMatch
         print("TIMING stop button: \(stop.exists)")
         if stop.exists { stop.tap() } else { XCUIDevice.shared.perform(lock) }

@@ -52,8 +52,8 @@ def add_live_cards():
     for name, start in [("Card event", now + timedelta(seconds=90)), ("Later event", now + timedelta(minutes=62))]:
         EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
                                    "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
-    # Today's shift moves, so that its last alarm rings four minutes after the app connects.
-    shift = {"start": (now + timedelta(minutes=14)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
+    # Today's shift moves, so that its last alarm rings seven minutes after the app connects.
+    shift = {"start": (now + timedelta(minutes=17)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
     feed = ANSWERS["/api/cal/shifts"]
     feed["items"] = [shift] + [item for item in feed["items"] if item["start"] > at(1)]
 
