@@ -64,6 +64,7 @@ struct DayView: View {
             }
 
             TaskList(sheet: $sheet, showDone: $showDone).padding(.top, 22)
+            ShoppingRow().padding(.top, 22)
         }
         .buttonStyle(.plain)
     }
@@ -105,6 +106,7 @@ struct TaskList: View {
     @ObservedObject private var store = Store.shared
     @Binding var sheet: AppSheet?
     @Binding var showDone: Bool
+    @State private var pinned = false
 
     var body: some View {
         let open = store.snapshot.openTasks, done = TaskItem.ordered(store.snapshot.tasks.filter(\.done))
@@ -113,8 +115,18 @@ struct TaskList: View {
                 Text("Tasks").font(.manrope(19, .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("\(open.count) to do").foregroundStyle(palette.muted)
+                if !open.isEmpty {
+                    Button(pinned ? "Take off the Lock Screen" : "Show on the Lock Screen", systemImage: pinned ? "pin.fill" : "pin") {
+                        Task {
+                            if pinned { await ListCards.hide() } else { try? await ListCards.showTasks(store.snapshot) }
+                            pinned = ListCards.isShowing
+                        }
+                    }
+                    .labelStyle(.iconOnly).foregroundStyle(palette.accent).frame(width: 40, height: 40)
+                }
             }
             .padding(.bottom, 8)
+            .onAppear { pinned = ListCards.isShowing }
             ForEach(open) { row($0) }
             if !done.isEmpty {
                 Button(showDone ? "Hide done" : "Show done (\(done.count))") { showDone.toggle() }.foregroundStyle(palette.muted).row()

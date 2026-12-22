@@ -20,7 +20,7 @@ struct LiveCardView: View {
     private var palette: Palette { (card.theme ?? .forest).palette }
     private var color: Color {
         switch card.kind {
-        case .shift: palette.accent
+        case .shift, .sleep: palette.accent
         case .event: palette.event
         case .shared: palette.heart
         }
@@ -30,6 +30,7 @@ struct LiveCardView: View {
         switch (card.kind, started) {
         case (.shift, false): "Work starts in"
         case (.shift, true): "Work ends in"
+        case (.sleep, true): "Alarm in"
         case (_, false): card.title + " in"
         case (_, true): card.title + ", ends in"
         }
@@ -62,6 +63,16 @@ struct LiveCardView: View {
     }
 }
 
+extension EventCard {
+    var symbol: String {
+        switch kind {
+        case .shift: "briefcase.fill"
+        case .sleep: "bed.double.fill"
+        case .event, .shared: "calendar"
+        }
+    }
+}
+
 struct LiveCard: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LiveCardAttributes.self) { context in
@@ -75,11 +86,11 @@ struct LiveCard: Widget {
                 DynamicIslandExpandedRegion(.trailing) { Text(end.clock) }
                 DynamicIslandExpandedRegion(.bottom) { Text(timerInterval: min(card.opens, end)...end, countsDown: true).font(.title.bold()) }
             } compactLeading: {
-                Image(systemName: card.kind == .shift ? "briefcase.fill" : "calendar")
+                Image(systemName: card.symbol)
             } compactTrailing: {
                 Text(end.clock)
             } minimal: {
-                Image(systemName: card.kind == .shift ? "briefcase.fill" : "calendar")
+                Image(systemName: card.symbol)
             }
         }
     }

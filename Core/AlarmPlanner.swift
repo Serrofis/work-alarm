@@ -13,13 +13,14 @@ struct PlannedAlarm: Identifiable, Equatable, Codable {
     var shiftStart: Date { fireDate.addingTimeInterval(TimeInterval(minutesBefore * 60)) }
 
     /// The same time and lead always give the same ID, so a re-sync can tell
-    /// which alarms are already set without keeping its own list.
+    /// which alarms are already set without keeping its own list. The first four bytes
+    /// change when the alarms themselves do, so that those already set are replaced.
     var id: UUID {
         let seconds = UInt64(bitPattern: Int64(fireDate.timeIntervalSince1970.rounded()))
         let lead = UInt64(minutesBefore)
         let s = (0..<8).map { UInt8(truncatingIfNeeded: seconds >> (8 * (7 - $0))) }
         let l = (0..<4).map { UInt8(truncatingIfNeeded: lead >> (8 * (3 - $0))) }
-        return UUID(uuid: (0x57, 0x4B, 0x41, 0x4C, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], l[0], l[1], l[2], l[3]))
+        return UUID(uuid: (0x57, 0x4B, 0x41, 0x4D, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], l[0], l[1], l[2], l[3]))
     }
 }
 

@@ -39,6 +39,7 @@ ANSWERS = {
         "steps": 6240, "sleep": {"asleep": 401, "start": at(0, -0.7), "end": at(0, 6.4)}, "box": {"ok": True, "down": 0}, "power": {"today": 0.41, "currency": "EUR"}, "unreadMail": None,
         "news": [{"id": str(n), "title": f"Headline {n}, long enough that it has to be cut at the end of the line", "site": "A site", "url": "https://example.com/?a=1&b=2", "at": at(0, -n)} for n in range(6)],
     },
+    "/api/cal/groceries": {"items": [{"id": str(n), "title": f"Grocery {n}", "done": False} for n in range(8)], "shop": "A shop"},
     "/api/cal/daysoff": {"both": [at(3)[:10], at(4)[:10]]},
 }
 for id, events in EVENTS.items():
@@ -51,6 +52,10 @@ def add_live_cards():
     for name, start in [("Card event", now + timedelta(seconds=90)), ("Later event", now + timedelta(minutes=62))]:
         EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
                                    "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
+    # Today's shift moves, so that its last alarm rings four minutes after the app connects.
+    shift = {"start": (now + timedelta(minutes=14)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
+    feed = ANSWERS["/api/cal/shifts"]
+    feed["items"] = [shift] + [item for item in feed["items"] if item["start"] > at(1)]
 
 
 class Hub(BaseHTTPRequestHandler):
@@ -66,6 +71,23 @@ class Hub(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+    def do_PATCH(self):
+        self.do_POST()
+
+    def do_POST(self):
+        """Ticking a task or a grocery."""
+        length = int(self.headers.get("Content-Length", 0))
+        change = json.loads(self.rfile.read(length))
+        id = urlsplit(self.path).path.rsplit("/", 1)[1]
+        for item in ANSWERS["/api/cal/groceries" if "groceries" in self.path else "/api/cal/tasks"]["items"]:
+            if item["id"] == id:
+                item["done"] = change["done"]
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
 
 
 ThreadingHTTPServer(("", 8123), Hub).serve_forever()

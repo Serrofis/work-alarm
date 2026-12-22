@@ -65,6 +65,18 @@ struct SyncWorkAlarms: LiveActivityIntent {
     }
 }
 
+/// Runs when a work alarm is stopped. iOS stops the alarm itself; this takes away the finished cards and adds the next ones.
+struct AlarmStopped: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Alarm stopped"
+    static let isDiscoverable = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await Store.shared.sync()
+        return .result()
+    }
+}
+
 struct WorkAlarmShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: SyncWorkAlarms(), phrases: ["Sync alarms in \(.applicationName)"],

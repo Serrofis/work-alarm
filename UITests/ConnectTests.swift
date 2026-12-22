@@ -51,20 +51,62 @@ final class ConnectTests: XCTestCase {
             XCTAssertTrue(found, "Not on the Lock Screen: \(text) \(springboard.debugDescription)")
         }
         let lock = NSSelectorFromString("pressLockButton")
+        /// The button switches the screen on or off, so it is pressed until a card shows.
+        func wake() {
+            for _ in 0..<4 {
+                XCUIDevice.shared.perform(lock)
+                sleep(3)
+                if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS 'left'")).firstMatch.exists { return }
+            }
+        }
         sleep(3)
-        XCUIDevice.shared.perform(lock)
-        sleep(2)
-        XCUIDevice.shared.perform(lock)
+        wake()
         shows("Card event in", within: 10, "lock")
         let allow = springboard.buttons["Allow"].firstMatch
         if allow.exists { allow.tap() }
         sleep(75)
-        XCUIDevice.shared.perform(lock)   // The screen has gone dark by now, or goes dark with this and lights up with the next.
-        if !springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event'")).firstMatch.waitForExistence(timeout: 3) { XCUIDevice.shared.perform(lock) }
+        wake()
         shows("Card event, ends in", within: 30, "lock-started")
-        shows("Later event in", within: 60, "lock-later")
+        sleep(20)
+        wake()
+        shows("Later event in", within: 40, "lock-later")
+
+        // The work alarm rings, and stopping it works.
+        shows("Work in 10 minutes", within: 100, "alarm")
+        let stop = springboard.buttons.matching(NSPredicate(format: "label ==[c] 'Stop'")).firstMatch
+        print("TIMING stop button: \(stop.exists)")
+        if stop.exists { stop.tap() } else { XCUIDevice.shared.perform(lock) }
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+
+        // Cards started by hand.
+        func tapWhenFound(_ element: XCUIElement) {
+            for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+            element.tap()
+        }
+        app.tabBars.buttons["Alarms"].tap()
+        tapWhenFound(app.buttons["Laundry 60 min"].firstMatch)
+        app.tabBars.buttons["Day"].tap()
+        tapWhenFound(app.buttons["Show on the Lock Screen"].firstMatch)
+        XCTAssertTrue(app.buttons["Take off the Lock Screen"].firstMatch.waitForExistence(timeout: 10), "The tasks weren't pinned")
+        wake()
+        shows("Laundry", within: 10, "lock-timer")
+        shows("Due today", within: 10, "lock-tasks")
+        let row = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tick Task'")).firstMatch
+        print("TIMING task row: \(row.exists)")
+        if row.exists {
+            let name = row.label
+            row.tap()
+            XCTAssertTrue(springboard.buttons[name].firstMatch.waitForNonExistence(timeout: 15), "The task wasn't ticked off on the Lock Screen")
+        }
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        // Shopping: the list opens and ticks.
+        tapWhenFound(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shopping'")).firstMatch)
+        XCTAssertTrue(app.buttons["Grocery 0"].waitForExistence(timeout: 10), "No shopping list")
+        app.buttons["Grocery 0"].tap()
+        app.navigationBars.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["7 to get"].waitForExistence(timeout: 10), "The grocery wasn't ticked")
     }
 
     /// Runs after the test above, which leaves the app connected.

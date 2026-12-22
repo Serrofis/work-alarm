@@ -89,11 +89,17 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Live cards", isOn: Binding(get: { store.settings.liveCards ?? true }, set: { store.settings.liveCards = $0 }))
+                    if store.settings.liveCards ?? true {
+                        Picker("Wind down before work", selection: Binding(get: { store.settings.sleepHours ?? 8 }, set: { store.settings.sleepHours = $0 })) {
+                            Text("Off").tag(0.0)
+                            ForEach([6, 6.5, 7, 7.5, 8, 8.5, 9], id: \.self) { Text("\($0.formatted()) h of sleep").tag($0) }
+                        }
+                    }
                     Toggle("Hide names", isOn: Binding(get: { store.settings.hidesNames ?? false }, set: { store.settings.hidesNames = $0 }))
                 } header: {
                     Text("Lock Screen")
                 } footer: {
-                    Text("A live card counts down to each event from an hour before, and to work from the first alarm. Hide names shows only times, in cards and Lock Screen widgets. The next \(CardPlanner.limit) cards are set each time you open the app.")
+                    Text("A live card counts down to each event from an hour before, and to work from the first alarm. Wind down comes an hour before bedtime. Hide names leaves out what events are called, on those cards and in Lock Screen widgets. A task card you start yourself still shows the tasks. The next \(CardPlanner.limit) cards are set each time you open the app.")
                 }
                 Section {
                     if let connection = store.connection {

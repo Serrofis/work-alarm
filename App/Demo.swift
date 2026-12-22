@@ -68,6 +68,12 @@ struct LockGallery: View {
             }
             .clipShape(.rect(cornerRadius: 24))
             .frame(width: 343)
+            Group {
+                TimerCardView(name: "Laundry", id: UUID(), countdown: .init(totalCountdownDuration: 3600, previouslyElapsedDuration: 0, startDate: now.addingTimeInterval(-1300), fireDate: now.addingTimeInterval(2300)), palette: .champagne)
+                ListCardView(title: "Due today", state: .init(items: [.init(id: "1", title: "Call the bank"), .init(id: "2", title: "Renew passport"), .init(id: "3", title: "Water the plants")], left: 5, theme: .oxblood)) { ToggleTask(taskID: $0) }
+            }
+            .clipShape(.rect(cornerRadius: 24))
+            .frame(width: 343)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: 0x31485A))

@@ -14,6 +14,8 @@ struct Settings: Codable, Equatable {
     /// Live cards on the Lock Screen. Nil counts as on.
     var liveCards: Bool?
     var hidesNames: Bool?
+    /// Hours of sleep before work, for the wind-down card. Nil counts as eight, and 0 is no card.
+    var sleepHours: Double?
 }
 
 @MainActor
@@ -98,6 +100,7 @@ final class Store: ObservableObject {
     func sync() async {
         guard !demo else { return }
         await queue { await self.fetchAll() }
+        await Shopping.shared.load()
     }
 
     /// Makes sure a month is loaded before it is shown.
@@ -164,7 +167,8 @@ final class Store: ObservableObject {
         guard settings.liveCards ?? true else { return [] }
         let rain = snapshot.front?.fresh(at: .now, calendar).weather?.rainFrom.flatMap(Day.instant)
         return CardPlanner.plan(events: snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, shifts: snapshot.shifts,
-                                leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, hidesNames: settings.hidesNames ?? false,
+                                leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff,
+                                sleepHours: settings.sleepHours == 0 ? nil : settings.sleepHours ?? 8, hidesNames: settings.hidesNames ?? false,
                                 rainFrom: rain, theme: settings.theme, now: .now, calendar)
     }
 
@@ -186,6 +190,7 @@ final class Store: ObservableObject {
         snapshot.theme = settings.theme
         snapshot.hidesNames = settings.hidesNames
         if let problem = await LiveCards.apply(cards) { problems.append(problem) }
+        await ListCards.refresh(snapshot)
         SnapshotStore.save(snapshot)
         if let widgetAccess, SnapshotStore.sharedFolder == nil { _ = Keychain.save(widgetAccess, .widgetKey) }
         WidgetCenter.shared.reloadAllTimelines()
@@ -243,6 +248,7 @@ final class Store: ObservableObject {
         let done = !snapshot.tasks[index].done
         snapshot.tasks[index].done = done   // Shown at once; the sync after it puts it right if the box refuses.
         SnapshotStore.save(snapshot)
+        await ListCards.refresh(snapshot)
         _ = await change { [$0.changeTask(taskID, ["done": done])] }
     }
 }

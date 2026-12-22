@@ -163,8 +163,8 @@ check(front.fresh(at: noon.addingTimeInterval(4 * 3600), athens).sleep?.label ==
 check(front.fresh(at: noon.addingTimeInterval(13 * 3600), athens).sleep == nil, "and not into the next")
 
 // Live cards, at the same noon.
-func cards(_ events: [CalendarEvent], _ shifts: [Shift] = [], hides: Bool = false, off: Set<Date> = [], skipped: Set<Date> = [], rain: Date? = nil, at now: Date = noon) -> [EventCard] {
-    CardPlanner.plan(events: events, shifts: shifts, leads: [30, 20, 10], skipped: skipped, alarmsOff: off, hidesNames: hides, rainFrom: rain, theme: nil, now: now, athens)
+func cards(_ events: [CalendarEvent], _ shifts: [Shift] = [], hides: Bool = false, off: Set<Date> = [], skipped: Set<Date> = [], rain: Date? = nil, sleep: Double? = nil, at now: Date = noon) -> [EventCard] {
+    CardPlanner.plan(events: events, shifts: shifts, leads: [30, 20, 10], skipped: skipped, alarmsOff: off, sleepHours: sleep, hidesNames: hides, rainFrom: rain, theme: nil, now: now, athens)
 }
 let work = Shift(start: clock(23, 7), end: clock(23, 15, 30))
 var supper = item("Supper", clock(23, 18), clock(23, 20))
@@ -181,6 +181,21 @@ check(cards([item("my shift", clock(23, 7), clock(23, 15)), rota], [work]).map(\
 check(cards((0..<9).map { item("\($0)", clock(22, 13 + $0), clock(22, 14 + $0)) }).map(\.title) == ["0", "1", "2", "3"], "only the next four")
 check(cards([item("on", clock(22, 11), clock(22, 13)), item("over", clock(22, 9), clock(22, 10))]).map(\.title) == ["on"], "a card lasts until the event ends")
 check(cards([item("walk", clock(22, 13), clock(22, 18))], rain: clock(22, 17))[0].before == ["Rain from 17:00"] && cards([item("walk", clock(22, 13), clock(22, 16))], rain: clock(22, 17))[0].before == [], "rain is told when it matters")
+
+let bed = cards([], [work], sleep: 8)
+check(bed.map(\.kind) == [.sleep, .shift] && bed[0].opens == clock(22, 21, 30) && bed[0].start == clock(22, 22, 30) && bed[0].end == clock(23, 6, 30), "wind down comes an hour before bedtime")
+check(bed[0].before == ["First alarm 06:30", "8 h of sleep"], "and says why")
+let late = Shift(start: clock(23, 17), end: clock(24, 1)), evening = Shift(start: clock(22, 14), end: clock(22, 22, 30))
+check(cards([], [late], sleep: 8).map(\.kind) == [.shift] && !cards([], [evening, work], sleep: 8).contains { $0.kind == .sleep }, "not for late shifts, nor during one")
+board.tasks = [task("Late", "2026-12-20"), task("Today", "2026-12-22"), task("Later", "2026-12-24"), task("Someday", "")]
+check(board.cardTasks(dueOnly: true, now: noon, athens).map(\.title) == ["Late", "Today"] && board.cardTasks(dueOnly: false, now: noon, athens).count == 4, "tasks for the card")
+
+var basket = ShoppingList(items: (1...5).map { .init(id: "\($0)", title: "Item \($0)", done: false) })
+check(basket.rows(after: [], ticked: nil, limit: 3).map(\.id) == ["1", "2", "3"], "the shopping card starts at the top")
+basket.items[1].done = true
+check(basket.rows(after: ["1", "2", "3"], ticked: "2", limit: 3).map(\.id) == ["1", "2", "3"] && basket.left == 4, "what was just ticked stays, to untick")
+basket.items[0].done = true
+check(basket.rows(after: ["1", "2", "3"], ticked: "1", limit: 3).map(\.id) == ["1", "3", "4"], "the next tick makes room")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

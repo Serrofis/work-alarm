@@ -11,7 +11,7 @@ enum AlarmSetter {
         let manager = AlarmManager.shared
         guard try await manager.requestAuthorization() == .authorized else { throw HubError.alarmAccess }
 
-        let current = try manager.alarms
+        let current = try manager.alarms.filter { !isTimer($0.id) }
         // An alarm that is ringing right now is no longer "wanted", but must not be silenced.
         let ringing = Set(current.filter { $0.state == .alerting }.map(\.id))
         let changes = AlarmPlanner.changes(existing: Set(current.map(\.id)), wanted: wanted)
@@ -31,21 +31,30 @@ enum AlarmSetter {
         return (set, problem.map { "Only \(set.count) of \(wanted.count) alarms could be set. \($0)" })
     }
 
-    private static func configuration(for alarm: PlannedAlarm, _ tint: Color) -> AlarmManager.AlarmConfiguration<WorkAlarmMetadata> {
-        let title: LocalizedStringResource = "Work in \(alarm.minutesBefore) minutes"
-        let alert: AlarmPresentation.Alert
+    static func alert(_ title: LocalizedStringResource) -> AlarmPresentation.Alert {
         if #available(iOS 26.1, *) {
-            alert = AlarmPresentation.Alert(title: title, secondaryButton: nil, secondaryButtonBehavior: nil)
+            AlarmPresentation.Alert(title: title, secondaryButton: nil, secondaryButtonBehavior: nil)
         } else {
-            alert = AlarmPresentation.Alert(
+            AlarmPresentation.Alert(
                 title: title,
                 stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"),
                 secondaryButton: nil, secondaryButtonBehavior: nil)
         }
-        let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: alert),
+    }
+
+    /// Timers start with the same four bytes, so that setting the work alarms leaves them alone.
+    static func timerID() -> UUID {
+        var bytes = UUID().uuid
+        (bytes.0, bytes.1, bytes.2, bytes.3) = (0x54, 0x49, 0x4D, 0x52)
+        return UUID(uuid: bytes)
+    }
+    static func isTimer(_ id: UUID) -> Bool { (id.uuid.0, id.uuid.1, id.uuid.2, id.uuid.3) == (0x54, 0x49, 0x4D, 0x52) }
+
+    private static func configuration(for alarm: PlannedAlarm, _ tint: Color) -> AlarmManager.AlarmConfiguration<WorkAlarmMetadata> {
+        let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: alert("Work in \(alarm.minutesBefore) minutes")),
                                          metadata: WorkAlarmMetadata(), tintColor: tint)
         return AlarmManager.AlarmConfiguration(
             countdownDuration: nil, schedule: .fixed(alarm.fireDate), attributes: attributes,
-            stopIntent: nil, secondaryIntent: nil, sound: .default)
+            stopIntent: AlarmStopped(), secondaryIntent: nil, sound: .default)
     }
 }

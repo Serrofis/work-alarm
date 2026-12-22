@@ -2,7 +2,7 @@ import Foundation
 
 /// One live card on the Lock Screen: a countdown to an event, and then to its end.
 struct EventCard: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case shift, event, shared }
+    enum Kind: String, Codable { case shift, event, shared, sleep }
 
     var id: String
     var kind: Kind
@@ -25,8 +25,9 @@ enum CardPlanner {
 
     /// The next cards, soonest first. Events get theirs an hour before. A card makes a sound when it
     /// appears, so the one for work waits for the first alarm, and a shift without alarms gets none.
+    /// Wind down comes an hour before bedtime, when an alarm rings the next morning.
     static func plan(events: [CalendarEvent], shifts: [Shift], leads: [Int], skipped: Set<Date>, alarmsOff: Set<Date>,
-                     hidesNames: Bool, rainFrom: Date?, theme: Theme?, now: Date, _ calendar: Calendar) -> [EventCard] {
+                     sleepHours: Double?, hidesNames: Bool, rainFrom: Date?, theme: Theme?, now: Date, _ calendar: Calendar) -> [EventCard] {
         let time = DateFormatter()
         time.locale = Locale(identifier: "en_GB")
         time.timeZone = calendar.timeZone
@@ -53,6 +54,13 @@ enum CardPlanner {
             cards.append(EventCard(id: "shift/\(Int(shift.start.timeIntervalSince1970))", kind: .shift, title: "Work", start: shift.start, end: shift.end, opens: first.fireDate,
                                    before: ["Last alarm " + time.string(from: last.fireDate)] + rain(shift.end),
                                    after: next.map { name($0) + " at " + time.string(from: $0.start) }, theme: theme))
+
+            guard let sleepHours else { continue }
+            let bedtime = first.fireDate.addingTimeInterval(-sleepHours * 3600)
+            // Not for later shifts, nor when the shift before runs into the evening.
+            guard calendar.component(.hour, from: first.fireDate) < 12, !shifts.contains(where: { $0.end > bedtime.addingTimeInterval(-3600) && $0.start < first.fireDate }) else { continue }
+            cards.append(EventCard(id: "sleep/\(Int(shift.start.timeIntervalSince1970))", kind: .sleep, title: "Sleep", start: bedtime, end: first.fireDate, opens: bedtime.addingTimeInterval(-3600),
+                                   before: ["First alarm " + time.string(from: first.fireDate), String(format: "%g h of sleep", sleepHours)], theme: theme))
         }
         return Array(cards.filter { $0.end > now }.sorted { ($0.opens, $0.id) < ($1.opens, $1.id) }.prefix(limit))
     }

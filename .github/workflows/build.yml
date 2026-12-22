@@ -53,10 +53,15 @@ jobs:
             tail -40 test.log
             exit 1
           fi
+      - name: Keep the pictures of a failed test
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "failed-$GITHUB_RUN_NUMBER" /tmp/lock*.png /tmp/alarm.png --prerelease --target "$GITHUB_SHA" --title "Failed test $GITHUB_RUN_NUMBER" --notes "" || gh release create "failed-$GITHUB_RUN_NUMBER" /tmp/lock*.png --prerelease --target "$GITHUB_SHA" --title "Failed test $GITHUB_RUN_NUMBER" --notes ""
       - name: Take screenshots
         run: |
           mkdir shots
-          cp /tmp/lock*.png shots/ || true
+          cp /tmp/lock*.png /tmp/alarm.png shots/ || true
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab lock
           sleep 5
           xcrun simctl io "$device" screenshot shots/lock-gallery.png

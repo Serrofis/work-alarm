@@ -29,6 +29,7 @@ struct AlarmsView: View {
             } else {
                 Text("No upcoming shifts").foregroundStyle(palette.muted).row()
             }
+            TimersSection().padding(.top, 26)
             if !shifts.isEmpty {
                 Text("Shifts").font(.manrope(19, .bold)).padding(.top, 26).padding(.bottom, 8)
                 ForEach(shifts) { shift in

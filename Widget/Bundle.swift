@@ -24,7 +24,19 @@ struct LockScreenWidgets: WidgetBundle {
         LockWeekWidget()
         LockNextWidget()
         LiveCard()
+        TimerCard()
+        ListCard()
+        ShoppingCard()
+        LockScreenButtons().body
+    }
+}
+
+struct LockScreenButtons: WidgetBundle {
+    var body: some Widget {
         AddTaskControl()
         CalendarControl()
+        TimerControl()
+        TasksControl()
+        ShoppingControl()
     }
 }

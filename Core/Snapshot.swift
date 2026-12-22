@@ -26,6 +26,12 @@ struct Snapshot: Codable, Equatable {
     func nextAlarm(after now: Date) -> PlannedAlarm? { alarms.first { $0.fireDate > now } }
     var openTasks: [TaskItem] { TaskItem.ordered(tasks.filter { !$0.done }) }
 
+    /// Open tasks for the card on the Lock Screen: today's and late ones, or all.
+    func cardTasks(dueOnly: Bool, now: Date, _ calendar: Calendar) -> [TaskItem] {
+        let today = Day.key(now, calendar)
+        return openTasks.filter { !dueOnly || !$0.due.isEmpty && $0.due <= today }
+    }
+
     func withoutHidden() -> Snapshot {
         var copy = self
         if let hidden { copy.events.removeAll { hidden.contains($0.calendarID) } }
