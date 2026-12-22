@@ -37,11 +37,12 @@ final class Store: ObservableObject {
     private var demo = false
 
     private init() {
-        settings = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        var saved = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        saved.skipped = saved.skipped.filter { $0 > .now }
+        saved.alarmsOff = saved.alarmsOff.filter { $0 > .now }
+        settings = saved
         snapshot = SnapshotStore.load() ?? Snapshot(saved: .distantPast)
         connection = ConnectionStore.load()
-        settings.skipped = settings.skipped.filter { $0 > .now }
-        settings.alarmsOff = settings.alarmsOff.filter { $0 > .now }
         let month = calendar.dateInterval(of: .month, for: .now)!.start
         window = calendar.date(byAdding: .month, value: -1, to: month)!..<calendar.date(byAdding: .month, value: 4, to: month)!
         #if DEBUG
