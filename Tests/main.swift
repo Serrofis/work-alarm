@@ -180,6 +180,7 @@ check(cards([], [work], skipped: [work.start]).isEmpty && cards([], [work], off:
 check(cards([item("my shift", clock(23, 7), clock(23, 15)), rota], [work]).map(\.kind) == [.shift], "a shift on two calendars gets one card")
 check(cards((0..<9).map { item("\($0)", clock(22, 13 + $0), clock(22, 14 + $0)) }).map(\.title) == ["0", "1", "2", "3"], "only the next four")
 check(cards([item("on", clock(22, 11), clock(22, 13)), item("over", clock(22, 9), clock(22, 10))]).map(\.title) == ["on"], "a card lasts until the event ends")
+check(cards([item("festival", clock(22, 3), clock(24, 3))]).isEmpty, "a very long event gives up its place after eight hours")
 check(cards([item("walk", clock(22, 13), clock(22, 18))], rain: clock(22, 17))[0].before == ["Rain from 17:00"] && cards([item("walk", clock(22, 13), clock(22, 16))], rain: clock(22, 17))[0].before == [], "rain is told when it matters")
 
 let bed = cards([], [work], sleep: 8)

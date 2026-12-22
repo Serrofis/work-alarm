@@ -22,6 +22,8 @@ struct EventCard: Codable, Hashable, Identifiable {
 enum CardPlanner {
     /// iOS allows only a few live cards at a time, and waiting ones count too.
     static let limit = 4
+    /// iOS ends a card by itself after eight hours, so a longer event stops taking a place then.
+    static let longest: TimeInterval = 8 * 3600
 
     /// The next cards, soonest first. Events get theirs an hour before. A card makes a sound when it
     /// appears, so the one for work waits for the first alarm, and a shift without alarms gets none.
@@ -62,6 +64,6 @@ enum CardPlanner {
             cards.append(EventCard(id: "sleep/\(Int(shift.start.timeIntervalSince1970))", kind: .sleep, title: "Sleep", start: bedtime, end: first.fireDate, opens: bedtime.addingTimeInterval(-3600),
                                    before: ["First alarm " + time.string(from: first.fireDate), String(format: "%g h of sleep", sleepHours)], theme: theme))
         }
-        return Array(cards.filter { $0.end > now }.sorted { ($0.opens, $0.id) < ($1.opens, $1.id) }.prefix(limit))
+        return Array(cards.filter { $0.end > now && $0.opens.addingTimeInterval(longest) > now }.sorted { ($0.opens, $0.id) < ($1.opens, $1.id) }.prefix(limit))
     }
 }

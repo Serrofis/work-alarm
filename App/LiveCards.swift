@@ -21,6 +21,16 @@ enum LiveCards {
         old.id == new.id && (old.opens <= now && new.opens <= now || old.opens == new.opens && old.alert == new.alert)
     }
 
+    /// For cards and timers started by hand: when iOS has no place left, the last of the waiting cards goes.
+    /// It comes back with a later sync, once there is a place again.
+    static func makeRoom() async {
+        let mine = Activity<LiveCardAttributes>.activities.filter { [.active, .stale, .pending].contains($0.activityState) }
+        let others = Timers.shared.running.count + (ListCards.isShowing ? 1 : 0) + (Shopping.shared.isShowing ? 1 : 0)
+        guard mine.count + others >= CardPlanner.limit,
+              let last = mine.filter({ $0.activityState == .pending }).max(by: { $0.attributes.opens < $1.attributes.opens }) else { return }
+        await last.end(nil, dismissalPolicy: .immediate)
+    }
+
     /// Returns what went wrong, if anything. iOS only takes new cards while the app is open or a shortcut runs it.
     static func apply(_ cards: [EventCard], now: Date = .now) async -> String? {
         let current = Activity<LiveCardAttributes>.activities.filter { $0.activityState != .dismissed && $0.activityState != .ended }

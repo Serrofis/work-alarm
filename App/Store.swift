@@ -196,6 +196,8 @@ final class Store: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    func show(_ error: Error) { problem = error.localizedDescription }
+
     // MARK: Changing things
 
     /// Sends the changes, then reads everything back. Returns whether it worked.

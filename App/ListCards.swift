@@ -18,6 +18,7 @@ enum ListCards {
         let dueOnly = !snapshot.cardTasks(dueOnly: true, now: .now, .current).isEmpty
         let state = state(snapshot, dueOnly: dueOnly)
         guard state.left > 0 else { return }
+        await LiveCards.makeRoom()
         _ = try Activity.request(attributes: ListCardAttributes(title: dueOnly ? "Due today" : "Tasks", dueOnly: dueOnly), content: .init(state: state, staleDate: nil))
     }
 

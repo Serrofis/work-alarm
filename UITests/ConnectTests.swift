@@ -97,6 +97,12 @@ final class ConnectTests: XCTestCase {
         tapWhenFound(app.buttons["Show on the Lock Screen"].firstMatch)
         XCTAssertTrue(app.buttons["Take off the Lock Screen"].firstMatch.waitForExistence(timeout: 10), "The tasks weren't pinned")
         wake()
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        // Several cards lie in a pile, which a tap or a swipe opens.
+        let coordinate = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        coordinate.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        sleep(2)
+        print("TIMING on the Lock Screen: \(springboard.descendants(matching: .any).allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }.prefix(80))")
         shows("Laundry", within: 10, "lock-timer")
         shows("Due today", within: 10, "lock-tasks")
         let row = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tick Task'")).firstMatch

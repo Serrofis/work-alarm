@@ -23,11 +23,11 @@ ROTA = {"summary": "EM Shift", "description": "From EM Shifts sheet"}
 work = [d for d in range(-30, 60) if d % 7 not in (3, 4)]
 personal = [timed(f"rota-{d}", d, 7, 8.5, **ROTA) for d in work]
 personal += [whole(f"rota-{d}", d, **{**ROTA, "summary": "Day off"}) for d in range(-30, 60) if d % 7 in (3, 4)]
-personal += [timed("untitled", 0, 23, 3), whole("trip", 2, 5, summary="Trip"), timed("long", 0, 12, 60, summary="Festival")]
+personal += [timed("untitled", 1, 23, 3), whole("trip", 2, 5, summary="Trip"), timed("long", 1, 12, 60, summary="Festival")]
 EVENTS = {
     "personal": personal,
-    "together": [timed(f"dinner-{d}", d, 18, 2, summary="Dinner", location="Home") for d in range(-30, 120, 3)],
-    "g1:someone@example.com": [timed(f"m{d}-{n}", d, 8 + n, 0.5, summary=f"Meeting {n}", recurringEventId=f"m{n}") for d in range(-50, 120) for n in range(9)],
+    "together": [timed(f"dinner-{d}", d, 18, 2, summary="Dinner", location="Home") for d in range(-30, 120, 3) if d],
+    "g1:someone@example.com": [timed(f"m{d}-{n}", d, 8 + n, 0.5, summary=f"Meeting {n}", recurringEventId=f"m{n}") for d in range(-50, 120) if d for n in range(9)],
     "s1:holidays": [whole(f"h{d}", d, summary="Holiday") for d in range(-50, 120, 9)],
 }
 ANSWERS = {
@@ -52,8 +52,8 @@ def add_live_cards():
     for name, start in [("Card event", now + timedelta(seconds=90)), ("Later event", now + timedelta(minutes=62))]:
         EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
                                    "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
-    # Today's shift moves, so that its last alarm rings seven minutes after the app connects.
-    shift = {"start": (now + timedelta(minutes=17)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
+    # Today's shift moves, so that its last alarm rings five minutes after the app connects.
+    shift = {"start": (now + timedelta(minutes=15)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
     feed = ANSWERS["/api/cal/shifts"]
     feed["items"] = [shift] + [item for item in feed["items"] if item["start"] > at(1)]
 

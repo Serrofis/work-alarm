@@ -53,6 +53,7 @@ final class Shopping: ObservableObject {
         await load()
         let state = state(after: [], ticked: nil)
         guard state.left > 0 else { return }
+        await LiveCards.makeRoom()
         _ = try Activity.request(attributes: ShoppingCardAttributes(shop: list?.shop), content: .init(state: state, staleDate: nil))
     }
 
@@ -95,7 +96,7 @@ struct ShoppingRow: View {
                 if list.left > 0 || pinned {
                     Button(pinned ? "Take off the Lock Screen" : "Show on the Lock Screen", systemImage: pinned ? "pin.fill" : "pin") {
                         Task {
-                            if pinned { await shopping.hideCard() } else { try? await shopping.showCard() }
+                            if pinned { await shopping.hideCard() } else { do { try await shopping.showCard() } catch { Store.shared.show(error) } }
                             pinned = shopping.isShowing
                         }
                     }

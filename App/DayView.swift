@@ -118,7 +118,7 @@ struct TaskList: View {
                 if !open.isEmpty {
                     Button(pinned ? "Take off the Lock Screen" : "Show on the Lock Screen", systemImage: pinned ? "pin.fill" : "pin") {
                         Task {
-                            if pinned { await ListCards.hide() } else { try? await ListCards.showTasks(store.snapshot) }
+                            if pinned { await ListCards.hide() } else { do { try await ListCards.showTasks(store.snapshot) } catch { store.show(error) } }
                             pinned = ListCards.isShowing
                         }
                     }
