@@ -30,8 +30,6 @@ EVENTS = {
     "g1:someone@example.com": [timed(f"m{d}-{n}", d, 8 + n, 0.5, summary=f"Meeting {n}", recurringEventId=f"m{n}") for d in range(-50, 120) for n in range(9)],
     "s1:holidays": [whole(f"h{d}", d, summary="Holiday") for d in range(-50, 120, 9)],
 }
-soon = datetime.now().astimezone() + timedelta(minutes=40)
-EVENTS["together"].append({"id": "soon", "status": "confirmed", "summary": "Card event", "location": "Home", "start": {"dateTime": soon.isoformat()}, "end": {"dateTime": (soon + timedelta(hours=1)).isoformat()}})
 ANSWERS = {
     "/api/cal/shifts": {"updated": at(0, 0.1), "items": [{"start": at(d, 7), "end": at(d, 15.5)} for d in work if 0 <= d < 15]},
     "/api/cal/users/me/calendarList": {"items": [{"id": id, "summary": id, "shared": id == "together"} for id in EVENTS]},
@@ -47,8 +45,21 @@ for id, events in EVENTS.items():
     ANSWERS[f"/api/cal/calendars/{id}/events"] = {"items": events}
 
 
+def add_live_cards():
+    """One event that starts 90 seconds after the app connects, and one whose card is due after two minutes."""
+    now = datetime.now().astimezone()
+    for name, start in [("Card event", now + timedelta(seconds=90)), ("Later event", now + timedelta(minutes=62))]:
+        EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
+                                   "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
+
+
 class Hub(BaseHTTPRequestHandler):
+    connected = False
+
     def do_GET(self):
+        if not Hub.connected:
+            Hub.connected = True
+            add_live_cards()
         answer = ANSWERS.get(unquote(urlsplit(self.path).path))
         body = json.dumps(answer or {"error": "not found"}).encode()
         self.send_response(200 if answer else 404)

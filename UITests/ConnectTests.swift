@@ -25,19 +25,7 @@ final class ConnectTests: XCTestCase {
         print("TIMING shown after \(Date().timeIntervalSince(start)) s, \(allowed) permissions")
         XCTAssertTrue(shift.exists, "Nothing was drawn: \(app.debugDescription)")
 
-        // The live card of an event that starts in 40 minutes, on the real Lock Screen.
-        sleep(5)
-        let lock = NSSelectorFromString("pressLockButton")
-        XCUIDevice.shared.perform(lock)
-        sleep(2)
-        XCUIDevice.shared.perform(lock)
-        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event'")).firstMatch
-        let shown = card.waitForExistence(timeout: 10)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock.png"))
-        print("TIMING live card shown: \(shown)")
-        app.activate()
-        XCTAssertTrue(shown, "No live card: \(springboard.debugDescription)")
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        checkLiveCards(app, springboard)
 
         for tab in ["Week", "Month", "Alarms", "Day"] {
             let from = Date()
@@ -51,6 +39,32 @@ final class ConnectTests: XCTestCase {
         XCTAssertTrue(shift.waitForExistence(timeout: 20), "The saved copy isn't shown after reopening")
         sleep(5)
         XCTAssertEqual(app.state, .runningForeground, "The app closed after reopening")
+    }
+
+    /// On the real Lock Screen: a card that is due at once, its turn at the start of the event, and one that iOS adds later by itself.
+    @MainActor
+    private func checkLiveCards(_ app: XCUIApplication, _ springboard: XCUIApplication) {
+        func shows(_ text: String, within seconds: TimeInterval, _ picture: String) {
+            let found = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: seconds)
+            print("TIMING \(text): \(found)")
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/\(picture).png"))
+            XCTAssertTrue(found, "Not on the Lock Screen: \(text) \(springboard.debugDescription)")
+        }
+        let lock = NSSelectorFromString("pressLockButton")
+        sleep(3)
+        XCUIDevice.shared.perform(lock)
+        sleep(2)
+        XCUIDevice.shared.perform(lock)
+        shows("Card event in", within: 10, "lock")
+        let allow = springboard.buttons["Allow"].firstMatch
+        if allow.exists { allow.tap() }
+        sleep(75)
+        XCUIDevice.shared.perform(lock)   // The screen has gone dark by now, or goes dark with this and lights up with the next.
+        if !springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event'")).firstMatch.waitForExistence(timeout: 3) { XCUIDevice.shared.perform(lock) }
+        shows("Card event, ends in", within: 30, "lock-started")
+        shows("Later event in", within: 60, "lock-later")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }
 
     /// Runs after the test above, which leaves the app connected.

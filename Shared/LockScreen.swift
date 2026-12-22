@@ -211,7 +211,8 @@ struct LockNextView: View {
         VStack(alignment: .leading, spacing: 2) {
             if let event = snapshot.comingUp(after: now, .current).first {
                 let day = Calendar.current.isDate(event.start, inSameDayAs: now) || event.start < now ? "" : event.start.formatted(.dateTime.weekday(.abbreviated)) + " "
-                Text(day + (event.isAllDay ? "" : event.start.clock + " ") + (event.isRota ? "Work" : hides ? "Event" : event.displayTitle)).font(.manrope(14, .bold)).widgetAccentable()
+                let time = event.isAllDay ? "" : event.start <= now ? "To \(event.end.clock) " : event.start.clock + " "
+                Text(day + time + (event.isRota ? "Work" : hides ? "Event" : event.displayTitle)).font(.manrope(14, .bold)).widgetAccentable()
             } else {
                 Text("Nothing planned").font(.manrope(14, .bold))
             }

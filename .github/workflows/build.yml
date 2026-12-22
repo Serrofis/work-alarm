@@ -56,7 +56,7 @@ jobs:
       - name: Take screenshots
         run: |
           mkdir shots
-          cp /tmp/lock.png shots/ || true
+          cp /tmp/lock*.png shots/ || true
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab lock
           sleep 5
           xcrun simctl io "$device" screenshot shots/lock-gallery.png
