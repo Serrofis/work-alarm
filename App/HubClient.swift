@@ -15,6 +15,8 @@ enum HubError: LocalizedError {
     }
 }
 
+private struct ItemList<Item: Decodable>: Decodable { var items: [Item] }
+
 enum Hub {
     @discardableResult
     static func send(_ request: URLRequest) async throws -> Data {
@@ -32,8 +34,7 @@ enum Hub {
     }
 
     static func list<Item: Decodable>(_ type: Item.Type, _ request: URLRequest) async throws -> [Item] {
-        struct List: Decodable { var items: [Item] }
-        return try JSONDecoder().decode(List.self, from: await send(request)).items
+        try JSONDecoder().decode(ItemList<Item>.self, from: await send(request)).items
     }
 
     static func events(_ connection: Connection, calendarID: String, from: Date, to: Date) async throws -> [CalendarEvent] {
