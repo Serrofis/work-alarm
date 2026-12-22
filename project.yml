@@ -1,0 +1,31 @@
+name: WorkAlarm
+options:
+  bundleIdPrefix: com.serrofis
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  WorkAlarm:
+    type: application
+    platform: iOS
+    sources: [App, Core]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.serrofis.workalarm
+      TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Work Alarm
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSAlarmKitUsageDescription: Sets alarms 30, 20 and 10 minutes before each shift.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.serrofis.workalarm
+            CFBundleURLSchemes: [workalarm]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.serrofis.workalarm.refresh]
