@@ -8,4 +8,4 @@ It reads shift times from the hub (`GET /api/cal/shifts`) and sets system alarms
 - `App/`: the app itself
 - `Tests/`: run with `swiftc Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests`
 
-Each push to `main` builds an unsigned `WorkAlarm.ipa`, found under the run's artifacts.
+Each push to `main` builds an unsigned `WorkAlarm.ipa`, published as the latest release.

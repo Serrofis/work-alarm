@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-26
@@ -22,7 +24,8 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/WorkAlarm.app Payload/
           zip -qry WorkAlarm.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WorkAlarm
-          path: WorkAlarm.ipa
+      - name: Publish as the latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-$GITHUB_RUN_NUMBER" WorkAlarm.ipa --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
