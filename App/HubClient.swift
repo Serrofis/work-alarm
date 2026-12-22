@@ -22,7 +22,7 @@ enum Hub {
     static func send(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401 || status == 403 { throw HubError.refused }
+        if status == 401 { throw HubError.refused }
         guard (200..<300).contains(status) else { throw HubError.answer(message(data) ?? "The box answered with error \(status).") }
         return data
     }

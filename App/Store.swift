@@ -128,8 +128,10 @@ final class Store: ObservableObject {
 
         if connection.opensCalendar {
             do {
-                next.calendars = try await Hub.list(HubCalendar.self, connection.calendars)
-                next.events = await fetchEvents(connection, next.calendars, &problems)
+                let listed = try await Hub.list(HubCalendar.self, connection.calendars)
+                next.take(calendars: listed, now: .now)
+                next.events = await fetchEvents(connection, listed, &problems)
+                    + snapshot.events.filter { next.missing?[$0.calendarID] != nil }
                 next.tasks = try await Hub.list(TaskItem.self, connection.tasks)
                 struct Both: Decodable { var both: [String] }
                 next.bothOff = try JSONDecoder().decode(Both.self, from: await Hub.send(connection.daysOff(from: window.lowerBound, to: window.upperBound))).both

@@ -11,9 +11,26 @@ struct Snapshot: Codable, Equatable {
     /// Days when both people are off, as "YYYY-MM-DD".
     var bothOff: [String] = []
     var alarms: [PlannedAlarm] = []
+    /// Calendars that dropped off the hub's list, and since when.
+    var missing: [String: Date]? = nil
 
     /// The first shift that hasn't started yet.
     func nextShift(after now: Date) -> Shift? { shifts.first { $0.start > now } }
     func nextAlarm(after now: Date) -> PlannedAlarm? { alarms.first { $0.fireDate > now } }
     var openTasks: [TaskItem] { TaskItem.ordered(tasks.filter { !$0.done }) }
+
+    /// Takes over a new list of calendars. A Google calendar drops off the list when Google doesn't
+    /// answer, so one that is missing stays for a day before it counts as removed.
+    mutating func take(calendars new: [HubCalendar], now: Date) {
+        let listed = Set(new.map(\.id))
+        var since: [String: Date] = [:]
+        let kept = calendars.filter { old in
+            guard !listed.contains(old.id) else { return false }
+            let start = missing?[old.id] ?? now
+            since[old.id] = start
+            return now.timeIntervalSince(start) < 86_400
+        }
+        missing = since.filter { id, _ in kept.contains { $0.id == id } }
+        calendars = new + kept
+    }
 }

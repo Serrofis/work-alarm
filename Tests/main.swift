@@ -123,5 +123,12 @@ settings.own[dinner.id] = -1
 settings.tasks = false
 check(ReminderPlanner.plan(events: [dinner], tasks: [task("Passport", "2026-12-24")], settings: settings, now: now, athens).isEmpty, "reminders can be switched off")
 
+var stored = Snapshot(saved: now)
+stored.calendars = [HubCalendar(id: "personal"), HubCalendar(id: "g1:x")]
+stored.take(calendars: [HubCalendar(id: "personal")], now: now)
+check(stored.calendars.count == 2, "a calendar that drops off the list stays at first")
+stored.take(calendars: [HubCalendar(id: "personal")], now: now.addingTimeInterval(90_000))
+check(stored.calendars.map(\.id) == ["personal"] && stored.missing == [:], "it goes after a day")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
