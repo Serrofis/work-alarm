@@ -7,6 +7,7 @@ struct Entry: TimelineEntry {
     var snapshot: Snapshot?
     var show = DialContent.both
     var spot = OpenSpot.bothOff
+    var circle = LockCircle.work
     var colours = Colours.app
     /// What to show while there is no data.
     var problem: String?

@@ -44,27 +44,28 @@ struct LockCircleOptions: WidgetConfigurationIntent {
     @Parameter(title: "Show", default: .work) var show: LockCircle
 }
 
-struct LockCircleEntry: TimelineEntry {
-    var date: Date
-    var entry: Entry
-    var show: LockCircle
-}
-
 struct LockCircleProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> LockCircleEntry { LockCircleEntry(date: .now, entry: Entry(date: .now, snapshot: Timelines.sample), show: .work) }
-    func snapshot(for options: LockCircleOptions, in context: Context) async -> LockCircleEntry {
-        LockCircleEntry(date: .now, entry: await Timelines.current(colours: .app, preview: context.isPreview), show: options.show)
+    func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Timelines.sample) }
+    func snapshot(for options: LockCircleOptions, in context: Context) async -> Entry {
+        var entry = await Timelines.current(colours: .app, preview: context.isPreview)
+        entry.circle = options.show
+        return entry
     }
-    func timeline(for options: LockCircleOptions, in context: Context) async -> Timeline<LockCircleEntry> {
+    func timeline(for options: LockCircleOptions, in context: Context) async -> Timeline<Entry> {
         let timeline = await Timelines.timeline(colours: .app)
-        return Timeline(entries: timeline.entries.map { LockCircleEntry(date: $0.date, entry: $0, show: options.show) }, policy: timeline.policy)
+        let entries = timeline.entries.map { entry in
+            var entry = entry
+            entry.circle = options.show
+            return entry
+        }
+        return Timeline(entries: entries, policy: timeline.policy)
     }
 }
 
 struct LockCircleWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "lockCircle", intent: LockCircleOptions.self, provider: LockCircleProvider()) { entry in
-            Frame(entry: entry.entry) { snapshot, _ in LockCircleView(show: entry.show, now: entry.date, snapshot: snapshot) }
+            Frame(entry: entry) { snapshot, _ in LockCircleView(show: entry.circle, now: entry.date, snapshot: snapshot) }
         }
         .configurationDisplayName("Circle")
         .description("Time to work, tasks, sleep, steps and more. Tap it after adding to choose.")
