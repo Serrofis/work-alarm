@@ -13,6 +13,8 @@ struct Snapshot: Codable, Equatable {
     var alarms: [PlannedAlarm] = []
     /// Calendars that dropped off the hub's list, and since when.
     var missing: [String: Date]? = nil
+    /// Weather, news and more from the other web apps.
+    var front: FrontPage? = nil
     /// Calendars switched off in the settings, for the widgets.
     var hidden: Set<String>? = nil
 

@@ -13,6 +13,7 @@ struct WorkAlarmApp: App {
                 .preferredColorScheme(.dark)
                 .onOpenURL { link in
                     if link.host() == "connect" { Task { await Store.shared.connect(link) } }
+                    if let address = FrontPage.Headline.address(in: link) { UIApplication.shared.open(address) }
                 }
         }
         .onChange(of: phase) { _, phase in
@@ -33,6 +34,7 @@ struct WorkAlarmApp: App {
         switch UserDefaults.standard.string(forKey: "tab") {
         case "widgets": WidgetGallery(page: 1)
         case "widgets2": WidgetGallery(page: 2)
+        case "front": WidgetSourceGallery(page: 3)
         case "widgetSource": WidgetSourceGallery()
         default: RootView()
         }

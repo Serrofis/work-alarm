@@ -135,5 +135,31 @@ let access = WidgetAccess(connection: Connection(link: URL(string: "workalarm://
 check(WidgetAccess(code: " " + access.code + "\n") == access, "a pasted widget key reads back the same")
 check(WidgetAccess(code: String(access.code.dropLast(9))) == nil, "half a widget key is refused")
 
+// The front page. 22 December 2026, 12:00 in Athens.
+func clock(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date { athens.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))! }
+func item(_ id: String, _ from: Date, _ to: Date, allDay: Bool = false, notes: String = "") -> CalendarEvent {
+    CalendarEvent(eventID: id, calendarID: "personal", title: id, location: "", notes: notes, start: from, end: to, isAllDay: allDay, isRepeating: false)
+}
+let noon = clock(22, 12)
+let ahead = Day.ahead([item("over", clock(22, 7), clock(22, 9)), item("tonight", clock(22, 22), clock(23, 2)), item("work", clock(23, 7), clock(23, 15, 30)), item("later", clock(23, 13), clock(23, 14))], now: noon, athens)
+check(ahead.map(\.eventID) == ["tonight", "tonight+1", "work+1"], "the dial looks 24 hours ahead")
+check(ahead[1].start == clock(22, 0) && ahead[1].end == clock(22, 2), "tomorrow's part sits at its own time")
+check(ahead[2].start == clock(22, 7) && ahead[2].end == noon, "and stops at this time tomorrow")
+check(Day.ahead([clock(22, 11), clock(23, 6, 30), clock(24, 6, 30)], now: noon, athens) == [clock(22, 6, 30)], "alarms in the next 24 hours")
+var board = Snapshot(saved: noon)
+board.alarms = AlarmPlanner.alarms(for: [Shift(start: clock(23, 7), end: clock(23, 15))], now: noon)
+check(board.sleepBy(at: noon) == clock(22, 22, 30), "bedtime is 8 hours before the first alarm")
+board.alarms = AlarmPlanner.alarms(for: [Shift(start: clock(26, 7), end: clock(26, 15))], now: noon)
+check(board.sleepBy(at: noon) == nil, "no bedtime when the next shift is days away")
+board.bothOff = ["2026-12-29", "2026-12-21", "2026-12-25"]
+check(board.nextBothOff(from: noon, athens) == clock(25, 0), "next day off together")
+board.events = [item("off", clock(22, 0), clock(23, 0), allDay: true, notes: "From EM Shifts sheet"), item("trip", clock(22, 0), clock(24, 0), allDay: true), item("dinner", clock(22, 18), clock(22, 20)), item("past", clock(22, 8), clock(22, 9))]
+check(board.comingUp(after: noon, athens).map(\.eventID) == ["dinner", "trip"], "coming up")
+let answer = #"{"weather":null,"steps":null,"box":{"ok":true,"down":0},"power":null,"unreadMail":3,"news":[]}"#
+var front = try! JSONDecoder().decode(FrontPage.self, from: Data(answer.utf8))
+check(front.weather == nil && front.unreadMail == 3 && front.box?.ok == true, "parts the box couldn't read are left out")
+front.read = noon
+check(front.fresh(at: noon.addingTimeInterval(3600)).box != nil && front.fresh(at: noon.addingTimeInterval(4 * 3600)).box == nil, "old status isn't shown")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -150,6 +150,7 @@ extension Connection {
     var shifts: URLRequest { request("GET", ["shifts"]) }
     var calendars: URLRequest { request("GET", ["users", "me", "calendarList"]) }
     var tasks: URLRequest { request("GET", ["tasks"]) }
+    var front: URLRequest { request("GET", ["front"]) }
 
     func events(_ calendarID: String, from: Date, to: Date, page: String? = nil) -> URLRequest {
         let format = ISO8601DateFormatter()

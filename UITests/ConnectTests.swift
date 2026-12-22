@@ -46,5 +46,10 @@ final class ConnectTests: XCTestCase {
         app.launchArguments = ["-noGroup", "-tab", "widgetSource"]
         app.launch()
         XCTAssertTrue(app.staticTexts["EM Shift"].firstMatch.waitForExistence(timeout: 20), "No data: \(app.debugDescription)")
+
+        app.launchArguments = ["-noGroup", "-tab", "front"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Sleep by"].firstMatch.waitForExistence(timeout: 20), "No front page: \(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["14°"].firstMatch.exists, "No weather: \(app.debugDescription)")
     }
 }

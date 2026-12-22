@@ -6,6 +6,7 @@ struct Entry: TimelineEntry {
     var date: Date
     var snapshot: Snapshot?
     var show = DialContent.both
+    var spot = OpenSpot.bothOff
     /// What to show while there is no data.
     var problem: String?
 }
@@ -42,6 +43,8 @@ enum Timelines {
             CalendarEvent(eventID: "\($0.start)", calendarID: HubCalendar.personal, title: "Shift", location: "", notes: "From EM Shifts sheet", start: $0.start, end: $0.end, isAllDay: false, isRepeating: false)
         }
         sample.tasks = [TaskItem(id: "1", title: "Task", due: "", done: false)]
+        sample.front = FrontPage(weather: .init(now: 14, code: 2), steps: 6240, box: .init(ok: true),
+                                 news: [.init(id: "1", title: "Newest headline", site: "A site you follow")])
         sample.alarms = AlarmPlanner.alarms(for: sample.shifts, now: .now)
         return sample
     }

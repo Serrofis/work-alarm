@@ -61,6 +61,8 @@ enum Hub {
             problems.append(error.localizedDescription)
         }
         guard connection.opensCalendar else { return (next, problems) }
+        // Extras: without them the last copy stays, and nothing needs saying.
+        let front = Task { try JSONDecoder().decode(FrontPage.self, from: await send(connection.front)) }
         do {
             let listed = try await list(HubCalendar.self, connection.calendars)
             next.take(calendars: listed, now: .now)
@@ -83,6 +85,10 @@ enum Hub {
             next.bothOff = try JSONDecoder().decode(Both.self, from: await send(connection.daysOff(from: window.lowerBound, to: window.upperBound))).both
         } catch {
             problems.append(error.localizedDescription)
+        }
+        if var found = try? await front.value {
+            found.read = .now
+            next.front = found
         }
         return (next, problems)
     }

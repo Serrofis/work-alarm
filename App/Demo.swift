@@ -32,11 +32,12 @@ extension Snapshot {
 
 /// The widgets with what they read from the hub themselves, using the pasted key.
 struct WidgetSourceGallery: View {
+    var page = 1
     @State private var reading: WidgetSource.Reading?
 
     var body: some View {
         Group {
-            if let snapshot = reading?.snapshot { WidgetGallery(page: 1, snapshot: snapshot) } else { Text(reading?.problem ?? "Reading") }
+            if let snapshot = reading?.snapshot { WidgetGallery(page: page, snapshot: snapshot) } else { Text(reading?.problem ?? "Reading") }
         }
         .task { reading = await WidgetSource.shared.read(pasted: Store.shared.widgetAccess?.code) }
     }
@@ -55,6 +56,9 @@ struct WidgetGallery: View {
                 HStack(spacing: 24) { card(170, 170) { NextShiftView(family: .systemSmall, now: .now, snapshot: snapshot) }; card(170, 170) { TasksWidgetView(now: .now, snapshot: snapshot) } }
                 card(364, 170) { TodayView(now: tomorrow, snapshot: snapshot) }
                 card(364, 170) { WeekWidgetView(now: .now, snapshot: snapshot) }
+            } else if page == 3 {   // The iPhone 12 mini's sizes, the smallest there are.
+                FrontPageView(now: .now, snapshot: snapshot, spot: .bothOff).frame(width: 329, height: 345).background(Color.forest).clipShape(.rect(cornerRadius: 22))
+                NewsWidgetView(now: .now, snapshot: snapshot).frame(width: 329, height: 155).background(Color.forest).clipShape(.rect(cornerRadius: 22))
             } else {
                 dial(.both, .systemLarge)
                 card(364, 382) { MonthWidgetView(now: .now, snapshot: snapshot) }
