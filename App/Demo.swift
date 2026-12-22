@@ -1,0 +1,65 @@
+#if DEBUG
+import SwiftUI
+import WidgetKit
+
+extension Snapshot {
+    /// Made-up data for screenshots, started with the -demo argument.
+    static func demo(now: Date, _ calendar: Calendar) -> Snapshot {
+        let today = calendar.startOfDay(for: now)
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.date(byAdding: .day, value: day, to: today)!)!
+        }
+        func event(_ id: String, _ from: Date, _ to: Date, _ title: String, _ calendarID: String = HubCalendar.personal, rota: Bool = false) -> CalendarEvent {
+            CalendarEvent(eventID: id, calendarID: calendarID, title: title, location: "", notes: rota ? "From EM Shifts sheet" : "",
+                          start: from, end: to, isAllDay: false, isRepeating: false)
+        }
+        let work = [1, 4, 5, 6, 8, 9, 12].map { day -> CalendarEvent in
+            let hour = day == 4 ? 9 : 7
+            return event("s\(day)", at(day, hour), at(day, hour + 8, 30), "EM Shift", rota: true)
+        }
+        var snapshot = Snapshot(saved: now, sheetRead: now)
+        snapshot.events = work + [event("d", at(1, 18), at(1, 20), "Dinner", HubCalendar.together), event("g", at(2, 17), at(2, 18), "Gym")]
+        snapshot.shifts = work.map { Shift(start: $0.start, end: $0.end) }
+        snapshot.calendars = [HubCalendar(id: HubCalendar.personal, summary: "Personal"), HubCalendar(id: HubCalendar.together, summary: "Together", shared: true)]
+        func due(_ day: Int) -> String { Day.key(at(day, 12), calendar) }
+        snapshot.tasks = [TaskItem(id: "1", title: "Renew passport", due: due(2), done: false), TaskItem(id: "2", title: "Car service", due: due(5), done: false),
+                          TaskItem(id: "3", title: "Plan the trip", due: "", done: false, shared: true), TaskItem(id: "4", title: "Pay rent", due: due(-1), done: true)]
+        snapshot.bothOff = [due(3)]
+        snapshot.alarms = AlarmPlanner.alarms(for: snapshot.shifts, now: now)
+        return snapshot
+    }
+}
+
+/// The widgets at their real sizes, for screenshots.
+struct WidgetGallery: View {
+    var page: Int
+    private let snapshot = Store.shared.snapshot
+    private let tomorrow = Calendar.current.startOfDay(for: .now).addingTimeInterval(29 * 3600)
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if page == 1 {
+                HStack(spacing: 24) { dial(.both, .systemSmall); dial(.tasks, .systemSmall) }
+                HStack(spacing: 24) { card(170, 170) { NextShiftView(family: .systemSmall, now: .now, snapshot: snapshot) }; card(170, 170) { TasksWidgetView(now: .now, snapshot: snapshot) } }
+                card(364, 170) { TodayView(now: tomorrow, snapshot: snapshot) }
+                card(364, 170) { WeekWidgetView(now: .now, snapshot: snapshot) }
+            } else {
+                dial(.both, .systemLarge)
+                card(364, 382) { MonthWidgetView(now: .now, snapshot: snapshot) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.gray)
+        .foregroundStyle(Color.cream)
+    }
+
+    private func dial(_ show: DialContent, _ family: WidgetFamily) -> some View {
+        let large = family == .systemLarge
+        return DialWidgetView(family: family, entry: Entry(date: tomorrow, snapshot: snapshot, show: show), snapshot: snapshot)
+            .frame(width: large ? 364 : 170, height: large ? 382 : 170).background(Color.forest, in: .rect(cornerRadius: 26))
+    }
+    private func card(_ width: CGFloat, _ height: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
+        content().padding(16).frame(width: width, height: height).background(Color.forest, in: .rect(cornerRadius: 26))
+    }
+}
+#endif

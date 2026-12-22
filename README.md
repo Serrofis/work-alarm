@@ -1,11 +1,13 @@
 # Work Alarm
 
-An iPhone app that rings 30, 20 and 10 minutes before each work shift.
+An iPhone app for the calendar, tasks and work shifts, with alarms before each shift and widgets. It needs iOS 26 or later.
 
-It reads shift times from the hub (`GET /api/cal/shifts`) and sets system alarms with AlarmKit, so it needs iOS 26 or later. It syncs when opened, in the background when iOS allows it, and through the "Sync work alarms" action in Shortcuts.
+It talks to the hub under `/api/cal`, with a key handed over by "Connect iPhone app" in the web calendar's menu. It keeps the last good copy of everything, and a failed sync never clears alarms or events. It syncs when opened, in the background when iOS allows it, and through the "Sync work alarms" action in Shortcuts.
 
-- `Core/`: the shift feed and alarm planning, without any iOS code
-- `App/`: the app itself
+- `Core/`: everything without iOS code: hub requests, day arithmetic, alarm and reminder planning
+- `App/`: the app
+- `Shared/`: used by the app and the widgets, including the widget views
+- `Widget/`: the widget extension's entry point
 - `Tests/`: run with `swiftc Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests`
 
-Each push to `main` builds an unsigned `WorkAlarm.ipa`, published as the latest release.
+Each push to `main` publishes an unsigned `WorkAlarm.ipa` and simulator screenshots with made-up data as the latest release.

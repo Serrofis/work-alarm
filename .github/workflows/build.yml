@@ -1,31 +1,51 @@
 name: Build iPhone app
 on:
   push:
-    branches: [main]
+    branches: [main, combined-app]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Test the alarm times
+      - name: Test the logic
         run: swiftc Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests
-      - name: Build without signing
+      - name: Make the project
         run: |
           brew install xcodegen
           xcodegen generate
+      - name: Build without signing
+        run: |
           xcodebuild -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Package
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/WorkAlarm.app Payload/
+          # An ad-hoc signature carries the app group, so the tool that really signs the app knows to ask for it.
+          codesign --force --sign - --entitlements Shared.entitlements Payload/WorkAlarm.app/PlugIns/WorkAlarmWidget.appex
+          codesign --force --sign - --entitlements Shared.entitlements Payload/WorkAlarm.app
+          codesign -d --entitlements - Payload/WorkAlarm.app
           zip -qry WorkAlarm.ipa Payload
+      - name: Take screenshots
+        run: |
+          xcodebuild -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim ARCHS=arm64 build | tail -3
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          xcrun simctl bootstatus "$device" -b >/dev/null
+          xcrun simctl install "$device" build-sim/Build/Products/Debug-iphonesimulator/WorkAlarm.app
+          mkdir shots
+          for tab in day week month alarms widgets widgets2; do
+            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab
+            sleep 6
+            xcrun simctl io "$device" screenshot shots/$tab.png
+          done
+          zip -qj shots.zip shots/*.png
       - name: Publish as the latest release
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "build-$GITHUB_RUN_NUMBER" WorkAlarm.ipa --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
+        run: gh release create "build-$GITHUB_RUN_NUMBER" ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }} WorkAlarm.ipa shots.zip --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."

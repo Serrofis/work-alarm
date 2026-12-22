@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 
 /// What the box answers at /api/cal/shifts.
 struct ShiftFeed: Decodable, Equatable {
@@ -17,10 +14,7 @@ struct ShiftFeed: Decodable, Equatable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
-            let format = ISO8601DateFormatter()
-            if let date = format.date(from: text) { return date }
-            format.formatOptions.insert(.withFractionalSeconds)
-            if let date = format.date(from: text) { return date }
+            if let date = Day.instant(text) { return date }
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Not a date: \(text)"))
         }
         return try decoder.decode(ShiftFeed.self, from: data)
@@ -28,10 +22,12 @@ struct ShiftFeed: Decodable, Equatable {
 }
 
 /// Where to read the shifts, and the token that allows it.
-/// Comes from the calendar web app as workalarm://connect?url=...&token=...
+/// Comes from the calendar web app as workalarm://connect?url=...&token=...&scope=calendar
 struct Connection: Codable, Equatable {
     var base: URL
     var token: String
+    /// Keys made for the first version of the app open only the shifts.
+    var opensCalendar: Bool
 
     init?(link: URL) {
         guard link.scheme?.lowercased() == "workalarm", link.host?.lowercased() == "connect",
@@ -42,12 +38,15 @@ struct Connection: Codable, Equatable {
         else { return nil }
         self.base = base
         self.token = token
+        opensCalendar = items.first { $0.name == "scope" }?.value == "calendar"
     }
 
-    var request: URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent("api/cal/shifts"),
-                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        return request
+    enum CodingKeys: CodingKey { case base, token, opensCalendar }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        base = try values.decode(URL.self, forKey: .base)
+        token = try values.decode(String.self, forKey: .token)
+        opensCalendar = try values.decodeIfPresent(Bool.self, forKey: .opensCalendar) ?? false
     }
 }

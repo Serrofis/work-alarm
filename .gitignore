@@ -1,5 +1,8 @@
 build/
+build-sim/
+shots/
 Payload/
 *.ipa
+*.zip
 *.xcodeproj/
-Info.plist
+*Info.plist

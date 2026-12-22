@@ -9,39 +9,54 @@ struct WorkAlarmApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .onOpenURL { link in Task { await AlarmSync.shared.connect(link) } }
+            root
+                .preferredColorScheme(.dark)
+                .onOpenURL { link in
+                    if link.host() == "connect" { Task { await Store.shared.connect(link) } }
+                }
         }
         .onChange(of: phase) { _, phase in
             switch phase {
-            case .active: Task { await AlarmSync.shared.sync() }
+            case .active: Task { await Store.shared.sync() }
             case .background: Self.scheduleRefresh()
             default: break
             }
         }
         .backgroundTask(.appRefresh(Self.refreshID)) {
             await Self.scheduleRefresh()
-            await AlarmSync.shared.sync()
+            await Store.shared.sync()
         }
+    }
+
+    @ViewBuilder private var root: some View {
+        #if DEBUG
+        switch UserDefaults.standard.string(forKey: "tab") {
+        case "widgets": WidgetGallery(page: 1)
+        case "widgets2": WidgetGallery(page: 2)
+        default: RootView()
+        }
+        #else
+        RootView()
+        #endif
     }
 
     /// iOS decides when this really runs. The Shortcuts action below is the dependable route.
     @MainActor static func scheduleRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: refreshID)
-        request.earliestBeginDate = .now.addingTimeInterval(3 * 3600)
+        request.earliestBeginDate = .now.addingTimeInterval(3600)
         try? BGTaskScheduler.shared.submit(request)
     }
 }
 
 struct SyncWorkAlarms: AppIntent {
     static let title: LocalizedStringResource = "Sync work alarms"
-    static let description = IntentDescription("Reads your shifts and sets the alarms before each one.")
+    static let description = IntentDescription("Reads your shifts and calendar, and sets the alarms before each shift.")
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        await AlarmSync.shared.sync()
-        if let message = AlarmSync.shared.errorMessage { return .result(dialog: "\(message)") }
-        return .result(dialog: "\(AlarmSync.shared.alarmsSet) work alarms are set.")
+        await Store.shared.sync()
+        if let problem = Store.shared.problem { return .result(dialog: "\(problem)") }
+        return .result(dialog: "\(Store.shared.snapshot.alarms.count) work alarms are set.")
     }
 }
 

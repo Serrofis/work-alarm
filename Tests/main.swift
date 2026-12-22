@@ -42,10 +42,86 @@ check((try? ShiftFeed.decode(Data(#"{"error":"calendar unreachable"}"#.utf8))) =
 check((try? ShiftFeed.decode(Data(#"{"items":[{"start":"tomorrow","end":"later"}]}"#.utf8))) == nil, "an unreadable time is an error")
 
 let link = Connection(link: URL(string: "workalarm://connect?url=https%3A%2F%2Fexample.com&token=abc")!)
-check(link?.request.url?.absoluteString == "https://example.com/api/cal/shifts", "a connect link gives the feed address")
-check(link?.request.value(forHTTPHeaderField: "Authorization") == "Bearer abc", "the token goes in the header")
+check(link?.shifts.url?.absoluteString == "https://example.com/api/cal/shifts", "a connect link gives the feed address")
+check(link?.shifts.value(forHTTPHeaderField: "Authorization") == "Bearer abc", "the token goes in the header")
 check(Connection(link: URL(string: "workalarm://connect?url=http%3A%2F%2Fexample.com&token=abc")!) == nil, "plain http is refused")
 check(Connection(link: URL(string: "workalarm://connect?url=https%3A%2F%2Fexample.com")!) == nil, "a link without a token is refused")
+
+check(link?.opensCalendar == false, "an old connect link opens only the shifts")
+let full = Connection(link: URL(string: "workalarm://connect?url=https%3A%2F%2Fexample.com%2F&token=abc&scope=calendar")!)!
+check(full.opensCalendar, "a new connect link opens the calendar")
+check(try JSONDecoder().decode(Connection.self, from: JSONEncoder().encode(full)) == full, "a connection survives saving")
+check((try? JSONDecoder().decode(Connection.self, from: Data(#"{"base":"https://example.com","token":"abc"}"#.utf8)))?.opensCalendar == false, "a connection saved by the first version still loads")
+
+check(AlarmPlanner.alarms(for: one, off: [at(40)], now: base).map(\.minutesBefore) == [30, 10], "one alarm can be switched off")
+
+var athens = Calendar(identifier: .gregorian)
+athens.timeZone = TimeZone(identifier: "Europe/Athens")!
+func day(_ key: String) -> Date { Day.date(key, athens)! }
+func time(_ text: String) -> Date { Day.instant(text)! }
+
+let page = try JSONDecoder().decode(EventPage.self, from: Data(#"""
+{"items":[
+ {"id":"a","summary":"EM Shift","description":"From EM Shifts sheet","start":{"dateTime":"2026-12-23T05:00:00Z"},"end":{"dateTime":"2026-12-23T13:30:00Z"}},
+ {"id":"b","summary":"Day off","description":"From EM Shifts sheet","start":{"date":"2026-12-24"},"end":{"date":"2026-12-25"}},
+ {"id":"c","status":"cancelled","start":{"date":"2026-12-24"}},
+ {"id":"d_1","summary":"Gym","recurringEventId":"d","start":{"dateTime":"2026-12-24T16:00:00Z"},"end":{"dateTime":"2026-12-24T17:00:00Z"}},
+ {"id":"e","summary":"EM Shift","description":"From EM Shifts sheet","start":{"dateTime":"2026-12-26T07:00:00Z"},"end":{"dateTime":"2026-12-26T15:30:00Z"}},
+ {"id":"f","start":{"date":"2026-12-26"}}
+]}
+"""#.utf8))
+let events = page.events(calendarID: "personal", calendar: athens)
+check(events.map(\.eventID) == ["a", "b", "d_1", "e", "f"], "cancelled events are dropped")
+check(events[0].isShift && events[0].lockedReason != nil, "a rota shift is recognised and locked")
+check(!events[1].isShift && events[1].isRota, "a rota day off is not a shift")
+check(events[2].lockedReason != nil, "a repeating event is locked")
+check(events[4].lockedReason == nil && events[4].end == day("2026-12-27"), "an all-day event without an end lasts one day")
+check(Day.events(events, on: day("2026-12-24"), athens).map(\.eventID) == ["b", "d_1"], "a day lists its events, all-day first")
+check(Day.events(events, on: day("2026-12-25"), athens).isEmpty, "an all-day event ends before its end date")
+check(Day.daysOff(events, athens) == ["2026-12-24", "2026-12-25"], "days off include gaps between shifts")
+
+let other = CalendarEvent(eventID: "g", calendarID: "g1:x", title: "Early shift", location: "", notes: "", start: time("2026-12-23T05:00:00Z"), end: time("2026-12-23T13:30:00Z"), isAllDay: false, isRepeating: false)
+check(Day.withoutDoubles(events + [other], athens).filter { Day.key($0.start, athens) == "2026-12-23" } == [other], "a shift shown by another calendar isn't doubled")
+
+let arc = Day.arc(from: events[0].start, to: events[0].end, on: day("2026-12-23"), athens)!
+check(abs(arc.0 - 7.0 / 24) < 1e-9 && abs(arc.1 - 15.5 / 24) < 1e-9, "a shift sits at 07:00-15:30 on the dial")
+let night = Day.arc(from: time("2026-12-23T20:00:00Z"), to: time("2026-12-24T04:00:00Z"), on: day("2026-12-24"), athens)!
+check(night.0 == 0 && abs(night.1 - 0.25) < 1e-9, "an overnight shift fills the morning of the next day")
+let changed = Day.arc(from: time("2027-03-28T04:00:00Z"), to: time("2027-03-28T12:30:00Z"), on: day("2027-03-28"), athens)!
+check(abs(changed.0 - 7.0 / 24) < 1e-9, "the dial is right on the day the clocks change")
+
+let grid = Day.monthGrid(day("2026-12-15"), athens)
+check(grid.count == 35 && grid[0] == nil && grid[1] == day("2026-12-01"), "December 2026 starts on a Tuesday")
+check(Day.monday(day("2026-12-27"), athens) == day("2026-12-21"), "Sunday belongs to the week before")
+let now = time("2026-12-22T21:59:00Z")
+check(["2026-12-22", "2026-12-24", "2026-12-19", ""].map { Day.dueLabel($0, now: now, athens) } == ["today", "in 2d", "3d late", ""], "due dates read as today, in 2d, 3d late")
+func task(_ title: String, _ due: String) -> TaskItem { TaskItem(id: title, title: title, due: due, done: false) }
+check(TaskItem.ordered([task("z", ""), task("b", "2026-12-24"), task("a", "2026-12-24"), task("c", "2026-12-01")]).map(\.title) == ["c", "a", "b", "z"], "tasks sort by due date, undated last")
+
+let request = full.events("gab:me@example.com", from: at(0), to: at(60))
+check(request.url!.absoluteString.hasPrefix("https://example.com/api/cal/calendars/gab%3Ame%40example.com/events?timeMin=2027"), "calendar IDs are escaped")
+check(full.deleteTask("together:../x").url!.absoluteString == "https://example.com/api/cal/tasks/together%3A..%2Fx", "an ID can't change the path")
+let draft = EventDraft(title: "Trip", start: day("2026-12-24"), end: day("2026-12-25"), isAllDay: true)
+check((draft.body(athens)["end"] as? [String: String])?["date"] == "2026-12-26", "an all-day event is sent with the day after")
+check(draft.isValid && !EventDraft(title: "x", start: at(5), end: at(5)).isValid && !EventDraft(start: at(0), end: at(5)).isValid, "an event needs a title and must end after it starts")
+
+check(AlarmPlanner.alarms(for: one, leads: [45, 5], now: base).map(\.fireDate) == [at(15), at(55)], "alarm times can be changed")
+
+func shift(_ from: String, _ to: String) -> Shift { Shift(start: time(from), end: time(to)) }
+let old = [shift("2026-12-23T05:00:00Z", "2026-12-23T13:30:00Z"), shift("2026-12-26T07:00:00Z", "2026-12-26T15:30:00Z"), shift("2026-12-27T05:00:00Z", "2026-12-27T13:30:00Z")]
+let new = [shift("2026-12-23T05:00:00Z", "2026-12-23T13:30:00Z"), shift("2026-12-24T05:00:00Z", "2026-12-24T13:30:00Z"), shift("2026-12-26T05:00:00Z", "2026-12-26T13:30:00Z"), shift("2027-01-06T05:00:00Z", "2027-01-06T13:30:00Z")]
+check(AlarmPlanner.differences(from: old, to: new, oldEnd: day("2027-01-05"), now: now, athens) == ["Thu 24 Dec: new shift 07:00–15:30", "Sat 26 Dec: now 07:00–15:30, was 09:00–17:30", "Sun 27 Dec: shift removed, was 07:00–15:30"], "shift changes are described, and far-off new days aren't")
+check(AlarmPlanner.hours(events, from: day("2026-12-21"), to: day("2026-12-28")) == 17, "hours count shifts, not days off")
+
+let dinner = CalendarEvent(eventID: "h", calendarID: "personal", title: "Dinner", location: "Home", notes: "", start: time("2026-12-23T16:00:00Z"), end: time("2026-12-23T18:00:00Z"), isAllDay: false, isRepeating: false)
+var settings = ReminderSettings()
+let plan = ReminderPlanner.plan(events: events + [dinner], tasks: [task("Passport", "2026-12-24"), task("Someday", "")], settings: settings, now: now, athens)
+check(plan.map(\.title) == ["Dinner", "Passport", "Gym"], "events and due tasks remind, shifts and undated tasks don't")
+check(plan[0].date == time("2026-12-23T15:30:00Z") && plan[0].body == "At 18:00, Home", "an event reminds 30 minutes before")
+check(plan[1].date == time("2026-12-24T07:00:00Z"), "a task reminds at 09:00")
+settings.own[dinner.id] = -1
+settings.tasks = false
+check(ReminderPlanner.plan(events: [dinner], tasks: [task("Passport", "2026-12-24")], settings: settings, now: now, athens).isEmpty, "reminders can be switched off")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

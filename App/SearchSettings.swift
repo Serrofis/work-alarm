@@ -1,0 +1,95 @@
+import SwiftUI
+
+struct SearchView: View {
+    @ObservedObject private var store = Store.shared
+    @Environment(\.dismiss) private var dismiss
+    @Binding var day: Date
+    @Binding var tab: AppTab
+    @State private var text = ""
+
+    private func matches(_ parts: String...) -> Bool {
+        parts.contains { $0.range(of: text, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !text.isEmpty {
+                    let events = store.events.filter { matches($0.title, $0.location, $0.notes) }.sorted { $0.start < $1.start }
+                    let tasks = TaskItem.ordered(store.snapshot.tasks.filter { matches($0.title) })
+                    Section("Events") {
+                        ForEach(events) { event in
+                            Button {
+                                day = Calendar.current.startOfDay(for: event.start)
+                                tab = .day
+                                dismiss()
+                            } label: {
+                                LabeledContent(event.displayTitle, value: event.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
+                            }
+                        }
+                        if events.isEmpty { Text("No matches").foregroundStyle(Color.sage) }
+                    }
+                    Section("Tasks") {
+                        ForEach(tasks) { LabeledContent($0.title, value: $0.done ? "Done" : Day.dueLabel($0.due, now: .now, .current)) }
+                        if tasks.isEmpty { Text("No matches").foregroundStyle(Color.sage) }
+                    }
+                } else {
+                    let end = store.window.upperBound.addingTimeInterval(-1)
+                    Text("Searches tasks, and events from \(store.window.lowerBound.formatted(.dateTime.month(.wide).year())) to \(end.formatted(.dateTime.month(.wide).year())).").foregroundStyle(Color.sage)
+                }
+            }
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Events and tasks")
+            .navigationTitle("Search")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject private var store = Store.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Calendars") {
+                    ForEach(store.snapshot.calendars) { calendar in
+                        Toggle(calendar.name, isOn: Binding(
+                            get: { !store.settings.hiddenCalendars.contains(calendar.id) },
+                            set: { on in
+                                if on { store.settings.hiddenCalendars.remove(calendar.id) } else { store.settings.hiddenCalendars.insert(calendar.id) }
+                            }))
+                    }
+                    if store.snapshot.calendars.isEmpty { Text("Not connected yet").foregroundStyle(Color.sage) }
+                }
+                Section {
+                    Picker("Before events", selection: $store.settings.reminders.eventMinutes) {
+                        Text("None").tag(Int?.none)
+                        ForEach([0, 10, 30, 60, 120, 1440], id: \.self) { Text(reminderLabel($0)).tag(Int?.some($0)) }
+                    }
+                    Toggle("Tasks at 09:00 when due", isOn: $store.settings.reminders.tasks)
+                } header: {
+                    Text("Reminders")
+                } footer: {
+                    Text("Shifts have alarms instead. Open an event to give it its own reminder.")
+                }
+                Section {
+                    if let connection = store.connection {
+                        Link("Open the web calendar", destination: connection.base.appending(path: "calendar"))
+                    }
+                    if let read = store.snapshot.sheetRead { LabeledContent("Shifts sheet read", value: read.formatted(date: .abbreviated, time: .shortened)) }
+                    LabeledContent("Widgets", value: SnapshotStore.sharedFolder == nil ? "Can't share data" : "Ready")
+                    Button(store.syncing ? "Syncing…" : "Sync now") { Task { await store.sync() } }.disabled(store.syncing)
+                } header: {
+                    Text("Connection")
+                } footer: {
+                    Text("Add Google accounts, subscribe to calendars and import files in the web calendar.")
+                }
+            }
+            .navigationTitle("Calendars and settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
