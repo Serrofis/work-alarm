@@ -48,7 +48,7 @@ final class Store: ObservableObject {
         saved.alarmsOff = saved.alarmsOff.filter { $0 > .now }
         settings = saved
         snapshot = SnapshotStore.load() ?? Snapshot(saved: .distantPast)
-        connection = ConnectionStore.load()
+        connection = Keychain.load(Connection.self, .connection)
         let month = calendar.dateInterval(of: .month, for: .now)!.start
         window = calendar.date(byAdding: .month, value: -1, to: month)!..<calendar.date(byAdding: .month, value: 4, to: month)!
         #if DEBUG
@@ -69,10 +69,16 @@ final class Store: ObservableObject {
     }
     var nextShift: Shift? { snapshot.nextShift(after: .now) }
 
+    var widgetAccess: WidgetAccess? {
+        connection.map {
+            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff)
+        }
+    }
+
     // MARK: Syncing
 
     func connect(_ link: URL) async {
-        guard let new = Connection(link: link), ConnectionStore.save(new) else {
+        guard let new = Connection(link: link), Keychain.save(new, .connection) else {
             problem = HubError.badLink.localizedDescription
             return
         }
@@ -113,60 +119,20 @@ final class Store: ObservableObject {
         }
         syncing = true
         defer { syncing = false }
-        var problems: [String] = []
-        var next = snapshot
-
-        do {
-            let feed = try ShiftFeed.decode(await Hub.send(connection.shifts))
-            let shifts = AlarmPlanner.shifts(from: feed)
-            let oldEnd = snapshot.saved.addingTimeInterval(TimeInterval(Self.shiftDaysAhead * 86_400))
-            let changes = snapshot.saved == .distantPast ? [] :
-                AlarmPlanner.differences(from: snapshot.shifts, to: shifts, oldEnd: oldEnd, now: .now, calendar)
-            next.shifts = shifts
-            next.sheetRead = feed.updated
-            next.saved = .now
+        let old = snapshot
+        var (next, problems) = await Hub.read(connection, window, after: old)
+        next.tasks = snapshot.tasks == old.tasks ? next.tasks : snapshot.tasks   // Ticked while reading; the sync after it settles it.
+        if next.saved != old.saved, old.saved != .distantPast {
+            let oldEnd = old.saved.addingTimeInterval(TimeInterval(Self.shiftDaysAhead * 86_400))
+            let changes = AlarmPlanner.differences(from: old.shifts, to: next.shifts, oldEnd: oldEnd, now: .now, calendar)
             if !changes.isEmpty {
                 shiftChanges = changes
                 await Notifier.shiftsChanged(changes)
-            }
-        } catch {
-            problems.append(error.localizedDescription)
-        }
-
-        if connection.opensCalendar {
-            do {
-                let listed = try await Hub.list(HubCalendar.self, connection.calendars)
-                next.take(calendars: listed, now: .now)
-                next.events = await fetchEvents(connection, listed, &problems)
-                    + snapshot.events.filter { next.missing?[$0.calendarID] != nil }
-                next.tasks = try await Hub.list(TaskItem.self, connection.tasks)
-                struct Both: Decodable { var both: [String] }
-                next.bothOff = try JSONDecoder().decode(Both.self, from: await Hub.send(connection.daysOff(from: window.lowerBound, to: window.upperBound))).both
-            } catch {
-                problems.append(error.localizedDescription)
             }
         }
         snapshot = next
         await setAlarmsAndReminders(&problems)
         problem = problems.first
-    }
-
-    private func fetchEvents(_ connection: Connection, _ calendars: [HubCalendar], _ problems: inout [String]) async -> [CalendarEvent] {
-        // All at once. Plain tasks rather than a task group, which crashed in optimised builds.
-        let window = window
-        let readings = calendars.map { item in
-            (item, Task { try await Hub.events(connection, calendarID: item.id, from: window.lowerBound, to: window.upperBound) })
-        }
-        var events: [CalendarEvent] = []
-        for (item, reading) in readings {
-            do {
-                events += try await reading.value
-            } catch {
-                events += snapshot.events.filter { $0.calendarID == item.id }
-                problems.append("\(item.name) couldn't be read, so it shows the last copy.")
-            }
-        }
-        return events
     }
 
     /// After a change to the settings, which needs nothing from the box.
@@ -200,7 +166,9 @@ final class Store: ObservableObject {
             }
         }
         await Notifier.apply(ReminderPlanner.plan(events: events, tasks: snapshot.tasks, settings: settings.reminders, now: .now, calendar))
+        snapshot.hidden = settings.hiddenCalendars
         SnapshotStore.save(snapshot)
+        if let widgetAccess, SnapshotStore.sharedFolder == nil { _ = Keychain.save(widgetAccess, .widgetKey) }
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -250,6 +218,8 @@ final class Store: ObservableObject {
     }
 
     func toggle(taskID: String) async {
+        // A widget can know a task before the app does.
+        if !snapshot.tasks.contains(where: { $0.id == taskID }) { await sync() }
         guard let index = snapshot.tasks.firstIndex(where: { $0.id == taskID }) else { return }
         let done = !snapshot.tasks[index].done
         snapshot.tasks[index].done = done   // Shown at once; the sync after it puts it right if the box refuses.

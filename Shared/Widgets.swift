@@ -6,6 +6,8 @@ struct Entry: TimelineEntry {
     var date: Date
     var snapshot: Snapshot?
     var show = DialContent.both
+    /// What to show while there is no data.
+    var problem: String?
 }
 
 /// Entries for each hour and each moment something starts or ends, so countdowns and "next" stay right without the app.
@@ -17,6 +19,18 @@ enum Timelines {
         for event in snapshot?.events ?? [] { dates.formUnion([event.start, event.end]) }
         for alarm in snapshot?.alarms ?? [] { dates.insert(alarm.fireDate) }
         return [now] + dates.filter { $0 > now && $0 < end }.sorted()
+    }
+
+    static func timeline(pasted: String? = nil, show: DialContent = .both) async -> Timeline<Entry> {
+        let reading = await WidgetSource.shared.read(pasted: pasted)
+        let entries = dates(reading.snapshot, now: .now).map { Entry(date: $0, snapshot: reading.snapshot, show: show, problem: reading.problem) }
+        return Timeline(entries: entries, policy: reading.readsHub ? .after(.now.addingTimeInterval(3600)) : .atEnd)
+    }
+
+    static func current(pasted: String? = nil, show: DialContent = .both, preview: Bool) async -> Entry {
+        if preview { return Entry(date: .now, snapshot: sample, show: show) }
+        let reading = await WidgetSource.shared.read(pasted: pasted)
+        return Entry(date: .now, snapshot: reading.snapshot, show: show, problem: reading.problem)
     }
 
     static var sample: Snapshot {
@@ -36,11 +50,11 @@ enum Timelines {
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Timelines.sample) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(Entry(date: .now, snapshot: SnapshotStore.load() ?? (context.isPreview ? Timelines.sample : nil)))
+        let preview = context.isPreview
+        Task { completion(await Timelines.current(preview: preview)) }
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let snapshot = SnapshotStore.load()
-        completion(Timeline(entries: Timelines.dates(snapshot, now: .now).map { Entry(date: $0, snapshot: snapshot) }, policy: .atEnd))
+        Task { completion(await Timelines.timeline()) }
     }
 }
 
@@ -55,16 +69,17 @@ enum DialContent: String, AppEnum {
 struct DialOptions: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Day dial"
     @Parameter(title: "Show", default: .both) var show: DialContent
+    /// Only for installs where the app and the widgets can't share data.
+    @Parameter(title: "Key, if asked for") var key: String?
 }
 
 struct DialProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: Timelines.sample) }
     func snapshot(for options: DialOptions, in context: Context) async -> Entry {
-        Entry(date: .now, snapshot: SnapshotStore.load() ?? (context.isPreview ? Timelines.sample : nil), show: options.show)
+        await Timelines.current(pasted: options.key, show: options.show, preview: context.isPreview)
     }
     func timeline(for options: DialOptions, in context: Context) async -> Timeline<Entry> {
-        let snapshot = SnapshotStore.load()
-        return Timeline(entries: Timelines.dates(snapshot, now: .now).map { Entry(date: $0, snapshot: snapshot, show: options.show) }, policy: .atEnd)
+        await Timelines.timeline(pasted: options.key, show: options.show)
     }
 }
 
@@ -383,8 +398,8 @@ struct Frame<Content: View>: View {
             if let snapshot = entry.snapshot {
                 content(snapshot, family)
             } else {
-                Text(SnapshotStore.sharedFolder == nil ? "This install can't share data with widgets" : "Open Work Alarm once")
-                    .font(.manrope(13)).foregroundStyle(Color.sage).multilineTextAlignment(.center).padding(8)
+                Text(entry.problem ?? WidgetSource.help)
+                    .font(.manrope(13)).minimumScaleFactor(0.7).foregroundStyle(Color.sage).multilineTextAlignment(.center).padding(8)
             }
         }
         .foregroundStyle(Color.cream)

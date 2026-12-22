@@ -30,10 +30,22 @@ extension Snapshot {
     }
 }
 
+/// The widgets with what they read from the hub themselves, using the pasted key.
+struct WidgetSourceGallery: View {
+    @State private var reading: WidgetSource.Reading?
+
+    var body: some View {
+        Group {
+            if let snapshot = reading?.snapshot { WidgetGallery(page: 1, snapshot: snapshot) } else { Text(reading?.problem ?? "Reading") }
+        }
+        .task { reading = await WidgetSource.shared.read(pasted: Store.shared.widgetAccess?.code) }
+    }
+}
+
 /// The widgets at their real sizes, for screenshots.
 struct WidgetGallery: View {
     var page: Int
-    private let snapshot = Store.shared.snapshot
+    var snapshot = Store.shared.snapshot
     private let tomorrow = Calendar.current.startOfDay(for: .now).addingTimeInterval(29 * 3600)
 
     var body: some View {

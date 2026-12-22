@@ -33,6 +33,7 @@ struct WorkAlarmApp: App {
         switch UserDefaults.standard.string(forKey: "tab") {
         case "widgets": WidgetGallery(page: 1)
         case "widgets2": WidgetGallery(page: 2)
+        case "widgetSource": WidgetSourceGallery()
         default: RootView()
         }
         #else

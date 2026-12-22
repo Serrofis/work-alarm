@@ -59,6 +59,9 @@ jobs:
           xcrun simctl launch "$device" com.serrofis.workalarm
           sleep 8
           xcrun simctl io "$device" screenshot shots/connected.png
+          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab widgetSource
+          sleep 8
+          xcrun simctl io "$device" screenshot shots/source.png
           for tab in week month alarms widgets widgets2 day; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab -offset 1
             sleep 6

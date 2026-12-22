@@ -130,5 +130,10 @@ check(stored.calendars.count == 2, "a calendar that drops off the list stays at 
 stored.take(calendars: [HubCalendar(id: "personal")], now: now.addingTimeInterval(90_000))
 check(stored.calendars.map(\.id) == ["personal"] && stored.missing == [:], "it goes after a day")
 
+let access = WidgetAccess(connection: Connection(link: URL(string: "workalarm://connect?url=https%3A%2F%2Fexample.com&token=k&scope=calendar")!)!,
+                          hidden: ["g1:x"], leads: [30], skipped: [now], alarmsOff: [])
+check(WidgetAccess(code: " " + access.code + "\n") == access, "a pasted widget key reads back the same")
+check(WidgetAccess(code: String(access.code.dropLast(9))) == nil, "half a widget key is refused")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

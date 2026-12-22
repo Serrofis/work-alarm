@@ -13,11 +13,19 @@ struct Snapshot: Codable, Equatable {
     var alarms: [PlannedAlarm] = []
     /// Calendars that dropped off the hub's list, and since when.
     var missing: [String: Date]? = nil
+    /// Calendars switched off in the settings, for the widgets.
+    var hidden: Set<String>? = nil
 
     /// The first shift that hasn't started yet.
     func nextShift(after now: Date) -> Shift? { shifts.first { $0.start > now } }
     func nextAlarm(after now: Date) -> PlannedAlarm? { alarms.first { $0.fireDate > now } }
     var openTasks: [TaskItem] { TaskItem.ordered(tasks.filter { !$0.done }) }
+
+    func withoutHidden() -> Snapshot {
+        var copy = self
+        if let hidden { copy.events.removeAll { hidden.contains($0.calendarID) } }
+        return copy
+    }
 
     /// Takes over a new list of calendars. A Google calendar drops off the list when Google doesn't
     /// answer, so one that is missing stays for a day before it counts as removed.

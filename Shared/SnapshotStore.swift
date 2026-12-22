@@ -7,6 +7,9 @@ enum SnapshotStore {
     /// Signing tools for free Apple accounts may rename the app group, so the name
     /// this copy was really signed with is read from its provisioning profile first.
     static let sharedFolder: URL? = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-noGroup") { return nil }   // What some signing tools leave.
+        #endif
         for name in signedGroups + [group] {
             if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) { return url }
         }
@@ -25,16 +28,20 @@ enum SnapshotStore {
         return groups.sorted { $0.contains("workalarm") && !$1.contains("workalarm") }
     }
 
-    private static var file: URL {
-        (sharedFolder ?? URL.applicationSupportDirectory).appending(path: "snapshot.json")
+    /// `widgets` is the copy they read themselves, when there is no shared folder.
+    enum Copy: String { case app = "snapshot.json", widgets = "widgets.json" }
+
+    private static func file(_ copy: Copy) -> URL {
+        (sharedFolder ?? URL.applicationSupportDirectory).appending(path: copy.rawValue)
     }
 
-    static func load() -> Snapshot? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
+    static func load(_ copy: Copy = .app) -> Snapshot? {
+        guard let data = try? Data(contentsOf: file(copy)) else { return nil }
         return try? JSONDecoder().decode(Snapshot.self, from: data)
     }
 
-    static func save(_ snapshot: Snapshot) {
+    static func save(_ snapshot: Snapshot, _ copy: Copy = .app) {
+        let file = file(copy)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Readable after the first unlock, because widgets and alarms also update while the iPhone is locked.
         try? JSONEncoder().encode(snapshot).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

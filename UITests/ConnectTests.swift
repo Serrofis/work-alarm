@@ -38,4 +38,13 @@ final class ConnectTests: XCTestCase {
         sleep(5)
         XCTAssertEqual(app.state, .runningForeground, "The app closed after reopening")
     }
+
+    /// Runs after the test above, which leaves the app connected.
+    @MainActor
+    func testWidgetsReadTheHubThemselves() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-noGroup", "-tab", "widgetSource"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["EM Shift"].firstMatch.waitForExistence(timeout: 20), "No data: \(app.debugDescription)")
+    }
 }

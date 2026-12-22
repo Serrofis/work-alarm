@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SearchView: View {
     @ObservedObject private var store = Store.shared
@@ -49,6 +50,7 @@ struct SearchView: View {
 struct SettingsView: View {
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
 
     var body: some View {
         NavigationStack {
@@ -79,12 +81,24 @@ struct SettingsView: View {
                         Link("Open the web calendar", destination: connection.base.appending(path: "calendar"))
                     }
                     if let read = store.snapshot.sheetRead { LabeledContent("Shifts sheet read", value: read.formatted(date: .abbreviated, time: .shortened)) }
-                    LabeledContent("Widgets", value: SnapshotStore.sharedFolder == nil ? "Can't share data" : "Ready")
                     Button(store.syncing ? "Syncing…" : "Sync now") { Task { await store.sync() } }.disabled(store.syncing)
                 } header: {
                     Text("Connection")
                 } footer: {
                     Text("Add Google accounts, subscribe to calendars and import files in the web calendar.")
+                }
+                if SnapshotStore.sharedFolder == nil, let access = store.widgetAccess {
+                    Section {
+                        Button(copied ? "Copied" : "Copy widget key", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            UIPasteboard.general.setItems([[UTType.plainText.identifier: access.code]],
+                                                          options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)])
+                            copied = true
+                        }
+                    } header: {
+                        Text("Widgets")
+                    } footer: {
+                        Text("If your widgets ask for a key, copy it here. Add a Day dial widget, hold it, tap Edit Widget and paste the key. The other widgets then use it too. It opens your calendar, so don't share it.")
+                    }
                 }
             }
             .navigationTitle("Calendars and settings")
