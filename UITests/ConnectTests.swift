@@ -109,9 +109,11 @@ final class ConnectTests: XCTestCase {
     private func openPile() {
         let allow = springboard.buttons["Allow"].firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
-        for _ in 0..<3 where !springboard.buttons["Show less"].exists {   // The first tap only lights up a dimmed screen.
+        // The first tap only lights up a dimmed screen. One too many would open the app.
+        let opened = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Show less'")).firstMatch
+        for _ in 0..<2 where !opened.exists {
             springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.66)).tap()
-            sleep(2)
+            _ = opened.waitForExistence(timeout: 4)
         }
     }
 
