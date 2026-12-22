@@ -29,11 +29,17 @@ struct Connection: Codable, Equatable {
     /// Keys made for the first version of the app open only the shifts.
     var opensCalendar: Bool
 
+    #if DEBUG
+    private static let schemes = ["https", "http"]   // The UI test's stand-in for the hub has no certificate.
+    #else
+    private static let schemes = ["https"]
+    #endif
+
     init?(link: URL) {
         guard link.scheme?.lowercased() == "workalarm", link.host?.lowercased() == "connect",
               let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
               let address = items.first(where: { $0.name == "url" })?.value,
-              let base = URL(string: address), base.scheme?.lowercased() == "https", base.host?.isEmpty == false,
+              let base = URL(string: address), Self.schemes.contains(base.scheme?.lowercased() ?? ""), base.host?.isEmpty == false,
               let token = items.first(where: { $0.name == "token" })?.value, !token.isEmpty
         else { return nil }
         self.base = base

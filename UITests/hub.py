@@ -1,0 +1,53 @@
+"""A stand-in for the hub with made-up data, as big as a busy real calendar."""
+import json
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
+
+today = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def at(day, hour=0.0):
+    return (today + timedelta(days=day, hours=hour)).isoformat()
+
+
+def timed(id, day, hour, length, **more):
+    return {"id": id, "status": "confirmed", "start": {"dateTime": at(day, hour)}, "end": {"dateTime": at(day, hour + length)}, **more}
+
+
+def whole(id, day, days=1, **more):
+    return {"id": id, "status": "confirmed", "start": {"date": at(day)[:10]}, "end": {"date": at(day + days)[:10]}, **more}
+
+
+ROTA = {"summary": "EM Shift", "description": "From EM Shifts sheet"}
+work = [d for d in range(-30, 60) if d % 7 not in (3, 4)]
+personal = [timed(f"rota-{d}", d, 7, 8.5, **ROTA) for d in work]
+personal += [whole(f"rota-{d}", d, **{**ROTA, "summary": "Day off"}) for d in range(-30, 60) if d % 7 in (3, 4)]
+personal += [timed("untitled", 0, 23, 3), whole("trip", 2, 5, summary="Trip"), timed("long", 0, 12, 60, summary="Festival")]
+EVENTS = {
+    "personal": personal,
+    "together": [timed(f"dinner-{d}", d, 18, 2, summary="Dinner", location="Home") for d in range(-30, 120, 3)],
+    "g1:someone@example.com": [timed(f"m{d}-{n}", d, 8 + n, 0.5, summary=f"Meeting {n}", recurringEventId=f"m{n}") for d in range(-50, 120) for n in range(9)],
+    "s1:holidays": [whole(f"h{d}", d, summary="Holiday") for d in range(-50, 120, 9)],
+}
+ANSWERS = {
+    "/api/cal/shifts": {"updated": at(0, 0.1), "items": [{"start": at(d, 7), "end": at(d, 15.5)} for d in work if 0 <= d < 15]},
+    "/api/cal/users/me/calendarList": {"items": [{"id": id, "summary": id, "shared": id == "together"} for id in EVENTS]},
+    "/api/cal/tasks": {"items": [{"id": str(n), "title": f"Task {n}", "due": at(n)[:10] if n % 2 else "", "done": n > 20, "shared": n % 5 == 0} for n in range(40)]},
+    "/api/cal/daysoff": {"both": [at(3)[:10], at(4)[:10]]},
+}
+for id, events in EVENTS.items():
+    ANSWERS[f"/api/cal/calendars/{id}/events"] = {"items": events}
+
+
+class Hub(BaseHTTPRequestHandler):
+    def do_GET(self):
+        answer = ANSWERS.get(unquote(urlsplit(self.path).path))
+        body = json.dumps(answer or {"error": "not found"}).encode()
+        self.send_response(200 if answer else 404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+ThreadingHTTPServer(("", 8123), Hub).serve_forever()

@@ -16,6 +16,8 @@ targets:
     sources: [App, Core, Shared, Fonts]
     dependencies:
       - target: WorkAlarmWidget
+    scheme:
+      testTargets: [WorkAlarmUITests]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.serrofis.workalarm
     info:
@@ -50,3 +52,15 @@ targets:
         UIAppFonts: *fonts
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  WorkAlarmUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        excludes: ["*.py"]
+    dependencies:
+      - target: WorkAlarm
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.serrofis.workalarm.uitests
+      GENERATE_INFOPLIST_FILE: YES
+      CODE_SIGN_ENTITLEMENTS: ""

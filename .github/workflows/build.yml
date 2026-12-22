@@ -1,7 +1,7 @@
 name: Build iPhone app
 on:
   push:
-    branches: [main, combined-app]
+    branches: [main, combined-app, repro]
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
@@ -31,14 +31,34 @@ jobs:
           codesign --force --sign - --entitlements Shared.entitlements Payload/WorkAlarm.app
           codesign -d --entitlements - Payload/WorkAlarm.app
           zip -qry WorkAlarm.ipa Payload
+      - name: Connect in the simulator
+        run: |
+          # Optimised like the real app, with the test hooks left in.
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          echo "device=$device" >> "$GITHUB_ENV"
+          python3 UITests/hub.py 2>hub.log &
+          xcrun simctl bootstatus "$device" -b >/dev/null
+          set -o pipefail
+          xcodebuild test -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Release \
+            -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' > test.log || failed=1
+          grep -E "error:|TIMING|Test Case|TEST" test.log || true
+          cut -d'"' -f2 hub.log | cut -d'?' -f1 | sort | uniq -c
+          if [ -n "$failed" ]; then
+            for report in $(ls -t ~/Library/Logs/DiagnosticReports/WorkAlarm*.ips | head -2); do
+              echo "error: CRASH $report"
+              tail -n +2 "$report" | jq -r '"error: \(.exception) \(.termination) \(.asi)", (.threads[] | select(.triggered) | .frames[:25][] | "error:   \(.symbol // .imageOffset) \(.sourceFile // ""):\(.sourceLine // "")")'
+            done
+            tail -40 test.log
+            exit 1
+          fi
       - name: Take screenshots
         run: |
-          xcodebuild -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim ARCHS=arm64 build | tail -3
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
-          xcrun simctl bootstatus "$device" -b >/dev/null
-          xcrun simctl install "$device" build-sim/Build/Products/Debug-iphonesimulator/WorkAlarm.app
           mkdir shots
+          xcrun simctl launch "$device" com.serrofis.workalarm
+          sleep 8
+          xcrun simctl io "$device" screenshot shots/connected.png
           for tab in week month alarms widgets widgets2 day; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab -offset 1
             sleep 6
