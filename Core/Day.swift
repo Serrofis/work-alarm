@@ -2,16 +2,53 @@ import Foundation
 
 /// Day arithmetic and labels.
 enum Day {
+    /// A time such as "2026-12-23T07:00:00+02:00", with or without parts of a second. Read by hand,
+    /// because a calendar has thousands of these and Foundation's reader is many times slower.
     static func instant(_ text: String) -> Date? {
-        let format = ISO8601DateFormatter()
-        if let date = format.date(from: text) { return date }
-        format.formatOptions.insert(.withFractionalSeconds)
-        return format.date(from: text)
+        let bytes = Array(text.utf8)
+        func number(_ from: Int, _ count: Int) -> Int? {
+            guard from + count <= bytes.count else { return nil }
+            var result = 0
+            for byte in bytes[from..<from + count] {
+                guard (48...57).contains(byte) else { return nil }
+                result = result * 10 + Int(byte) - 48
+            }
+            return result
+        }
+        func sign(_ index: Int, _ character: Character) -> Bool { index < bytes.count && bytes[index] == character.asciiValue! }
+        guard sign(4, "-"), sign(7, "-"), sign(10, "T"), sign(13, ":"), sign(16, ":"),
+              let year = number(0, 4), let month = number(5, 2), (1...12).contains(month), let day = number(8, 2), (1...31).contains(day),
+              let hour = number(11, 2), hour < 24, let minute = number(14, 2), minute < 60, let second = number(17, 2), second < 60 else { return nil }
+        var index = 19, fraction = 0.0, place = 0.1
+        if sign(index, ".") {
+            index += 1
+            while let digit = number(index, 1) {
+                fraction += Double(digit) * place
+                place /= 10
+                index += 1
+            }
+        }
+        var offset = 0
+        if sign(index, "Z") {
+            index += 1
+        } else {
+            guard sign(index, "+") || sign(index, "-"), sign(index + 3, ":"), let hours = number(index + 1, 2), let minutes = number(index + 4, 2) else { return nil }
+            offset = (hours * 3600 + minutes * 60) * (sign(index, "-") ? -1 : 1)
+            index += 6
+        }
+        guard index == bytes.count else { return nil }
+        // Days since 1970, counting years from March so that a leap day comes last.
+        let y = month > 2 ? year : year - 1, era = y / 400, yearOfEra = y - era * 400
+        let dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
+        let days = era * 146_097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719_468
+        return Date(timeIntervalSince1970: Double(days * 86_400 + hour * 3600 + minute * 60 + second - offset) + fraction)
     }
 
     static func key(_ date: Date, _ calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+        func two(_ number: Int) -> String { number < 10 ? "0\(number)" : "\(number)" }
+        let year = String(parts.year!)
+        return String(repeating: "0", count: max(0, 4 - year.count)) + year + "-" + two(parts.month!) + "-" + two(parts.day!)
     }
 
     static func date(_ key: String, _ calendar: Calendar) -> Date? {
@@ -88,7 +125,8 @@ enum Day {
     }
 
     static func namesShift(_ event: CalendarEvent) -> Bool {
-        event.title.range(of: #"\bshift\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        // The quick look first: hardly any title has the word at all.
+        event.title.range(of: "shift", options: .caseInsensitive) != nil && event.title.range(of: #"\bshift\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Drops a rota shift on days when another calendar already shows an event called a shift.

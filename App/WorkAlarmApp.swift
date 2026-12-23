@@ -18,7 +18,7 @@ struct WorkAlarmApp: App {
         }
         .onChange(of: phase) { _, phase in
             switch phase {
-            case .active: Task { await Store.shared.sync() }
+            case .active: Task { await Store.shared.syncIfOld() }
             case .background: Self.scheduleRefresh()
             default: break
             }

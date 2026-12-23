@@ -38,6 +38,18 @@ struct Snapshot: Codable, Equatable {
         return copy
     }
 
+    /// Whether a widget would look the same with either. When something was read doesn't matter for that.
+    func looksLike(_ other: Snapshot) -> Bool {
+        func plain(_ snapshot: Snapshot) -> Snapshot {
+            var copy = snapshot
+            copy.saved = .distantPast
+            copy.sheetRead = nil
+            copy.front?.read = nil
+            return copy
+        }
+        return plain(self) == plain(other)
+    }
+
     /// Takes over a new list of calendars. A Google calendar drops off the list when Google doesn't
     /// answer, so one that is missing stays for a day before it counts as removed.
     mutating func take(calendars new: [HubCalendar], now: Date) {

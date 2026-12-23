@@ -48,6 +48,9 @@ final class Store: ObservableObject {
     private let calendar = Calendar.current
     private var running: Task<Void, Never>?
     private var demo = false
+    private var lastSync: Date?
+    /// What the widgets were last told to show.
+    private var toldWidgets: Snapshot?
 
     private init() {
         var saved = defaults.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
@@ -102,6 +105,12 @@ final class Store: ObservableObject {
         await queue { await self.fetchAll() }
     }
 
+    /// When the app comes to the front, which also happens after a glance at something else.
+    func syncIfOld() async {
+        if problem == nil, let lastSync, abs(lastSync.timeIntervalSinceNow) < 30 { return }
+        await sync()
+    }
+
     /// Makes sure a month is loaded before it is shown.
     func show(month: Date) async {
         let start = calendar.dateInterval(of: .month, for: month)!.start
@@ -143,6 +152,7 @@ final class Store: ObservableObject {
         snapshot = next
         await setAlarmsAndReminders(&problems)
         problem = problems.first
+        lastSync = .now
     }
 
     /// After a change to the settings, which needs nothing from the box.
@@ -159,7 +169,12 @@ final class Store: ObservableObject {
     }
 
     private func plan() {
-        snapshot.alarms = AlarmPlanner.alarms(for: snapshot.shifts, leads: settings.leads, skipping: settings.skipped, off: settings.alarmsOff, now: .now)
+        take(\.alarms, AlarmPlanner.alarms(for: snapshot.shifts, leads: settings.leads, skipping: settings.skipped, off: settings.alarmsOff, now: .now))
+    }
+
+    /// Every write to the snapshot redraws the screens, so only real changes are written.
+    private func take<Value: Equatable>(_ part: WritableKeyPath<Snapshot, Value>, _ value: Value) {
+        if snapshot[keyPath: part] != value { snapshot[keyPath: part] = value }
     }
 
     private var cards: [EventCard] {
@@ -177,22 +192,31 @@ final class Store: ObservableObject {
             plan()
             do {
                 let result = try await AlarmSetter.apply(snapshot.alarms, tint: (settings.theme ?? .forest).palette.accentDeep)
-                snapshot.alarms = result.set
+                take(\.alarms, result.set)
                 if let problem = result.problem { problems.insert(problem, at: 0) }
             } catch {
-                snapshot.alarms = []
+                take(\.alarms, [])
                 problems.insert(error.localizedDescription, at: 0)
             }
         }
         await Notifier.apply(ReminderPlanner.plan(events: events, tasks: snapshot.tasks, settings: settings.reminders, now: .now, calendar))
-        snapshot.hidden = settings.hiddenCalendars
-        snapshot.theme = settings.theme
-        snapshot.hidesNames = settings.hidesNames
+        take(\.hidden, settings.hiddenCalendars)
+        take(\.theme, settings.theme)
+        take(\.hidesNames, settings.hidesNames)
         if let problem = await LiveCards.apply(cards) { problems.append(problem) }
         await ListCards.refresh(snapshot)
         await Shopping.shared.updateCard()
-        SnapshotStore.save(snapshot)
-        if let widgetAccess, SnapshotStore.sharedFolder == nil { _ = Keychain.save(widgetAccess, .widgetKey) }
+        keep()
+        if let widgetAccess, SnapshotStore.sharedFolder == nil, widgetAccess != Keychain.load(WidgetAccess.self, .widgetKey) { _ = Keychain.save(widgetAccess, .widgetKey) }
+        tellWidgets()
+    }
+
+    private func keep() { SnapshotStore.saveSoon(snapshot) }
+
+    /// Redrawing all widgets is slow, so only when they would look different.
+    private func tellWidgets() {
+        if let toldWidgets, toldWidgets.looksLike(snapshot) { return }
+        toldWidgets = snapshot
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -200,8 +224,8 @@ final class Store: ObservableObject {
 
     // MARK: Changing things
 
-    /// Sends the changes, then reads everything back. Returns whether it worked.
-    private func change(_ requests: (Connection) -> [URLRequest]) async -> Bool {
+    /// Sends the changes and shows them. Reading everything back happens after that, without anyone waiting for it.
+    private func change(_ requests: (Connection) -> [URLRequest], show: (inout Snapshot) -> Void = { _ in }) async -> Bool {
         guard !demo else { return true }
         guard let connection, connection.opensCalendar else {
             problem = HubError.notConnected.localizedDescription
@@ -209,7 +233,10 @@ final class Store: ObservableObject {
         }
         do {
             for request in requests(connection) { try await Hub.send(request) }
-            await sync()
+            var changed = snapshot
+            show(&changed)
+            if changed != snapshot { snapshot = changed }
+            Task { await sync() }
             return true
         } catch {
             await sync()
@@ -224,11 +251,14 @@ final class Store: ObservableObject {
             // Between calendars, the copy is made before the original goes, so a failure can't lose the event.
             return event.calendarID == draft.calendarID ? [hub.changeEvent(event, to: draft, calendar)]
                 : [hub.addEvent(draft, calendar), hub.deleteEvent(event)]
+        } show: { snapshot in
+            snapshot.events.removeAll { $0.id == event?.id }
+            snapshot.events.append(draft.event(id: event?.eventID ?? UUID().uuidString, calendar))
         }
     }
 
     func delete(_ event: CalendarEvent) async -> Bool {
-        await change { [$0.deleteEvent(event)] }
+        await change { [$0.deleteEvent(event)] } show: { $0.events.removeAll { $0.id == event.id } }
     }
 
     func save(title: String, due: String, shared: Bool, replacing task: TaskItem?) async -> Bool {
@@ -236,11 +266,14 @@ final class Store: ObservableObject {
             guard let task else { return [hub.addTask(title: title, due: due, shared: shared)] }
             return task.shared ?? false == shared ? [hub.changeTask(task.id, ["title": title, "due": due])]
                 : [hub.addTask(title: title, due: due, done: task.done, shared: shared), hub.deleteTask(task.id)]
+        } show: { snapshot in
+            snapshot.tasks.removeAll { $0.id == task?.id }
+            snapshot.tasks.append(TaskItem(id: task?.id ?? UUID().uuidString, title: title, due: due, done: task?.done ?? false, shared: shared, repeating: task?.repeating))
         }
     }
 
     func delete(_ task: TaskItem) async -> Bool {
-        await change { [$0.deleteTask(task.id)] }
+        await change { [$0.deleteTask(task.id)] } show: { $0.tasks.removeAll { $0.id == task.id } }
     }
 
     func toggle(taskID: String) async {
@@ -249,8 +282,8 @@ final class Store: ObservableObject {
         guard let index = snapshot.tasks.firstIndex(where: { $0.id == taskID }) else { return }
         let done = !snapshot.tasks[index].done
         snapshot.tasks[index].done = done   // Shown at once; the sync after it puts it right if the box refuses.
-        SnapshotStore.save(snapshot)
+        keep()
         await ListCards.refresh(snapshot)
-        _ = await change { [$0.changeTask(taskID, ["done": done])] }
+        if await change({ [$0.changeTask(taskID, ["done": done])] }) { tellWidgets() }
     }
 }

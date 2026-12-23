@@ -20,6 +20,10 @@ private struct ItemList<Item: Decodable>: Decodable { var items: [Item] }
 enum Hub {
     @discardableResult
     static func send(_ request: URLRequest) async throws -> Data {
+        #if WIDGET
+        var request = request
+        request.timeoutInterval = 8   // A widget waits for this before it draws the last copy.
+        #endif
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 { throw HubError.refused }
@@ -48,44 +52,58 @@ enum Hub {
         return result
     }
 
-    /// Reads everything. Whatever can't be read keeps its copy from `old`.
+    /// Reads everything, all at once, so that it takes as long as the slowest part and not as all of them together.
+    /// Whatever can't be read keeps its copy from `old`.
     static func read(_ connection: Connection, _ window: Range<Date>, after old: Snapshot) async -> (snapshot: Snapshot, problems: [String]) {
         var problems: [String] = []
         var next = old
+        // Plain tasks rather than a task group, which crashed in optimised builds.
+        func reading(_ id: String) -> Task<[CalendarEvent], Error> {
+            Task { try await events(connection, calendarID: id, from: window.lowerBound, to: window.upperBound) }
+        }
+        struct Both: Decodable { var both: [String] }
+        let shifts = Task { try ShiftFeed.decode(await send(connection.shifts)) }
+        let calendar = connection.opensCalendar
+        let calendars = calendar ? Task { try await list(HubCalendar.self, connection.calendars) } : nil
+        let tasks = calendar ? Task { try await list(TaskItem.self, connection.tasks) } : nil
+        let daysOff = calendar ? Task { try JSONDecoder().decode(Both.self, from: await send(connection.daysOff(from: window.lowerBound, to: window.upperBound))).both } : nil
+        let front = calendar ? Task { try JSONDecoder().decode(FrontPage.self, from: await send(connection.front)) } : nil
+        // The calendars known from last time needn't wait for the new list.
+        var readings: [String: Task<[CalendarEvent], Error>] = [:]
+        if calendar { for item in old.calendars where old.missing?[item.id] == nil { readings[item.id] = reading(item.id) } }
+
         do {
-            let feed = try ShiftFeed.decode(await send(connection.shifts))
+            let feed = try await shifts.value
             next.shifts = AlarmPlanner.shifts(from: feed)
             next.sheetRead = feed.updated
             next.saved = .now
         } catch {
             problems.append(error.localizedDescription)
         }
-        guard connection.opensCalendar else { return (next, problems) }
-        // Extras: without them the last copy stays, and nothing needs saying.
-        let front = Task { try JSONDecoder().decode(FrontPage.self, from: await send(connection.front)) }
+        guard let calendars, let tasks, let daysOff, let front else { return (next, problems) }
         do {
-            let listed = try await list(HubCalendar.self, connection.calendars)
+            let listed = try await calendars.value
             next.take(calendars: listed, now: .now)
-            // All at once. Plain tasks rather than a task group, which crashed in optimised builds.
-            let readings = listed.map { item in
-                (item, Task { try await events(connection, calendarID: item.id, from: window.lowerBound, to: window.upperBound) })
-            }
+            let ids = Set(listed.map(\.id))
+            for (id, reading) in readings where !ids.contains(id) { reading.cancel() }
+            for item in listed where readings[item.id] == nil { readings[item.id] = reading(item.id) }
             var found = old.events.filter { next.missing?[$0.calendarID] != nil }
-            for (item, reading) in readings {
+            for item in listed {
                 do {
-                    found += try await reading.value
+                    found += try await readings[item.id]!.value
                 } catch {
                     found += old.events.filter { $0.calendarID == item.id }
                     problems.append("\(item.name) couldn't be read, so it shows the last copy.")
                 }
             }
             next.events = found
-            next.tasks = try await list(TaskItem.self, connection.tasks)
-            struct Both: Decodable { var both: [String] }
-            next.bothOff = try JSONDecoder().decode(Both.self, from: await send(connection.daysOff(from: window.lowerBound, to: window.upperBound))).both
         } catch {
+            for reading in readings.values { reading.cancel() }
             problems.append(error.localizedDescription)
         }
+        do { next.tasks = try await tasks.value } catch { problems.append(error.localizedDescription) }
+        do { next.bothOff = try await daysOff.value } catch { problems.append(error.localizedDescription) }
+        // Extras: without them the last copy stays, and nothing needs saying.
         if var found = try? await front.value {
             found.read = .now
             next.front = found

@@ -217,5 +217,21 @@ tapped.forget("Dog food")
 check(tapped == ShoppingList(), "own things can be forgotten")
 check([CardIcon.timer("Laundry"), .timer("Oven"), .timer("Nap"), .timer("Meeting")] == [.washer, .flame, .moon, .stopwatch], "timers get a fitting icon")
 
+// Reading times by hand has to agree with Foundation.
+let iso = ISO8601DateFormatter()
+for text in ["2026-12-23T07:00:00+02:00", "2024-02-29T23:59:59Z", "2025-03-01T00:00:00Z", "2000-12-31T12:30:00-09:30", "1999-01-01T00:00:00+00:00", "2100-03-01T05:00:00Z"] {
+    check(Day.instant(text) == iso.date(from: text) && Day.instant(text) != nil, "reads \(text)")
+}
+check(abs(Day.instant("2026-12-23T07:00:00.250Z")!.timeIntervalSince(iso.date(from: "2026-12-23T07:00:00Z")!) - 0.25) < 0.0001, "reads parts of a second")
+check(["", "2026-12-23", "2026-12-23T07:00:00", "2026-13-23T07:00:00Z", "2026-12-23T07:00:00Zx", "2026-12-23 07:00:00Z"].allSatisfy { Day.instant($0) == nil }, "refuses what isn't a time")
+check(Day.key(clock(3, 1), athens) == "2026-12-03", "days have two digits")
+var again = board
+again.saved = noon.addingTimeInterval(60)
+check(again.looksLike(board), "a new reading of the same things needs no new widgets")
+again.tasks[0].done = true
+check(!again.looksLike(board), "a ticked task does")
+let trip = EventDraft(title: "Trip", start: clock(24, 9), end: clock(25, 9), isAllDay: true).event(id: "x", athens)
+check(trip.start == clock(24, 0) && trip.end == clock(26, 0), "a new all-day event shows on its own days")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

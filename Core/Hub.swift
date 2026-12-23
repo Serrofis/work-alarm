@@ -123,6 +123,14 @@ struct EventDraft: Equatable {
         return body
     }
 
+    /// What the calendar will hold once the hub has it, to show until the next sync.
+    func event(id: String, _ calendar: Calendar) -> CalendarEvent {
+        CalendarEvent(eventID: id, calendarID: calendarID, title: title, location: location, notes: notes,
+                      start: isAllDay ? calendar.startOfDay(for: start) : start,
+                      end: isAllDay ? calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))! : end,
+                      isAllDay: isAllDay, isRepeating: false)
+    }
+
     var isValid: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty && (isAllDay ? end >= start : end > start) }
 }
 

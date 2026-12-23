@@ -40,6 +40,10 @@ enum SnapshotStore {
         return try? JSONDecoder().decode(Snapshot.self, from: data)
     }
 
+    private static let writing = DispatchQueue(label: "snapshot", qos: .utility)
+    /// Writes one after another, without holding up the screen.
+    static func saveSoon(_ snapshot: Snapshot) { writing.async { save(snapshot) } }
+
     static func save(_ snapshot: Snapshot, _ copy: Copy = .app) {
         let file = file(copy)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

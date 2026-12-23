@@ -15,10 +15,11 @@ struct Entry: TimelineEntry {
 
 /// Entries for each hour and each moment something starts or ends, so countdowns and "next" stay right without the app.
 enum Timelines {
-    static func dates(_ snapshot: Snapshot?, now: Date) -> [Date] {
-        let end = now.addingTimeInterval(86_400)
+    /// iOS draws every one of these before it shows the first, so there are no more than needed.
+    static func dates(_ snapshot: Snapshot?, now: Date, hours: Int) -> [Date] {
+        let end = now.addingTimeInterval(TimeInterval(hours * 3600))
         let hour = Calendar.current.dateInterval(of: .hour, for: now)!.start
-        var dates = Set((1...24).map { hour.addingTimeInterval(TimeInterval($0 * 3600)) })
+        var dates = Set((1...hours).map { hour.addingTimeInterval(TimeInterval($0 * 3600)) })
         for event in snapshot?.events ?? [] { dates.formUnion([event.start, event.end]) }
         for alarm in snapshot?.alarms ?? [] { dates.insert(alarm.fireDate) }
         return [now] + dates.filter { $0 > now && $0 < end }.sorted()
@@ -26,7 +27,8 @@ enum Timelines {
 
     static func timeline(pasted: String? = nil, show: DialContent = .both, colours: Colours) async -> Timeline<Entry> {
         let reading = await WidgetSource.shared.read(pasted: pasted)
-        let entries = dates(reading.snapshot, now: .now).map { Entry(date: $0, snapshot: reading.snapshot, show: show, colours: colours, problem: reading.problem) }
+        // One that reads the hub itself comes back every hour. The rest is for when it can't.
+        let entries = dates(reading.snapshot, now: .now, hours: reading.readsHub ? 6 : 24).map { Entry(date: $0, snapshot: reading.snapshot, show: show, colours: colours, problem: reading.problem) }
         return Timeline(entries: entries, policy: reading.readsHub ? .after(.now.addingTimeInterval(3600)) : .atEnd)
     }
 

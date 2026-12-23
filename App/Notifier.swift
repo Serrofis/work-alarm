@@ -2,7 +2,11 @@ import UserNotifications
 
 /// Sets the waiting reminders, and tells about changed shifts.
 enum Notifier {
-    static func apply(_ reminders: [Reminder]) async {
+    @MainActor private static var last: [Reminder]?
+
+    @MainActor static func apply(_ reminders: [Reminder]) async {
+        guard reminders != last else { return }
+        last = reminders
         let center = UNUserNotificationCenter.current()
         if !reminders.isEmpty { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
         // Every waiting notification is a reminder: shift changes are shown at once.
@@ -14,7 +18,8 @@ enum Notifier {
             content.sound = .default
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.date)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
+            // Without waiting for each, as there can be sixty.
+            center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger), withCompletionHandler: nil)
         }
     }
 
