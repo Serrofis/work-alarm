@@ -68,29 +68,32 @@ struct LockGallery: View {
     }
 }
 
-/// Every live card, as wide as on the iPhone 12 mini.
+/// The live card with one thing on it and with several, as wide as on the iPhone 12 mini.
 struct CardGallery: View {
+    var together: Bool
+
     var body: some View {
         let now = Date.now
-        func card(_ kind: EventCard.Kind, _ title: String, _ start: Double, _ end: Double, _ opens: Double, _ before: [String] = []) -> EventCard {
-            EventCard(id: title, kind: kind, title: title, start: now.addingTimeInterval(start), end: now.addingTimeInterval(end), opens: now.addingTimeInterval(opens),
-                      before: before, after: "Dinner", afterTime: "18:00")
+        func event(_ kind: EventCard.Kind, _ title: String, _ start: Double, _ end: Double, _ opens: Double, _ before: [String] = []) -> EventCard {
+            EventCard(id: title, kind: kind, title: title, start: now.addingTimeInterval(start), end: now.addingTimeInterval(end), opens: now.addingTimeInterval(opens), before: before)
         }
-        return VStack(spacing: 7) {
-            Group {
-                LiveCardView(card: card(.shift, "Work", -19_080, 11_520, -20_880), started: true)
-                LiveCardView(card: card(.event, "Dentist", 2530, 5230, -1070, ["Kifisias 12"]), started: false)
-                LiveCardView(card: card(.shared, "Dinner with a rather long name", 3130, 9130, -470, ["Home", "Rain from 19:00"]), started: false)
-                LiveCardView(card: card(.sleep, "Sleep", 2760, 31_560, -840), started: false)
-                TimerCardView(name: "Laundry", id: UUID(), countdown: .init(totalCountdownDuration: 3600, previouslyElapsedDuration: 0, startDate: now.addingTimeInterval(-1300), fireDate: now.addingTimeInterval(2300)))
-                TasksCardView(state: .init(items: [.init(id: "1", title: "Pay the rent", done: true), .init(id: "2", title: "Call the bank"), .init(id: "3", title: "Renew passport")], left: 2), dueOnly: true)
-                ShoppingCardView(state: .init(items: ["Milk", "Eggs", "Tomatoes", "Bread", "Coffee", "Frozen vegetables"].map { .init(id: $0, title: $0, done: $0 == "Milk") }, left: 5))
-            }
-            .clipShape(.rect(cornerRadius: 24))
-            .frame(width: 347)
+        let work = event(.shift, "Work", -19_080, 11_520, -20_880), early = event(.shift, "Work", 1130, 31_000, -670, ["Last alarm 06:50"])
+        let dentist = event(.event, "Dentist", 2530, 5230, -1070, ["Kifisias 12"]), dinner = event(.shared, "Dinner with a rather long name", 23_130, 29_130, 19_530, ["Home"])
+        let laundry = BoardTimer(id: UUID(), name: "Laundry", started: now.addingTimeInterval(-1300), rings: now.addingTimeInterval(2300))
+        let tasks = BoardList(items: [.init(id: "1", title: "Pay the rent", done: true), .init(id: "2", title: "Call the bank"), .init(id: "3", title: "Renew passport")], left: 2, dueOnly: true)
+        let shopping = BoardList(items: ["Milk", "Eggs", "Tomatoes", "Bread", "Coffee", "Frozen vegetables"].map { .init(id: $0, title: $0, done: $0 == "Milk") }, left: 5)
+        let boards = together ? [
+            Board(from: now, events: [work, dinner]), Board(from: now, events: [early], timers: [laundry]), Board(from: now, events: [dentist], shopping: shopping),
+            Board(from: now, events: [work], timers: [laundry], shopping: shopping), Board(from: now, events: [work, dinner], timers: [laundry], tasks: tasks, shopping: shopping),
+        ] : [
+            Board(from: now, events: [early]), Board(from: now, events: [dentist]), Board(from: now, events: [event(.sleep, "Sleep", 2760, 31_560, -840)]),
+            Board(from: now, timers: [laundry]), Board(from: now, tasks: tasks), Board(from: now, shopping: shopping),
+        ]
+        return VStack(spacing: 14) {
+            ForEach(boards, id: \.self) { BoardView(board: $0).clipShape(.rect(cornerRadius: 24)).frame(width: 347) }
         }
         .fixedSize()
-        .scaleEffect(0.86)
+        .scaleEffect(0.88)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: 0x31485A))
     }

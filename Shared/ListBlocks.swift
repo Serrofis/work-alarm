@@ -1,82 +1,20 @@
-import ActivityKit
 import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// A list to tick off on the Lock Screen, started by hand.
-struct ListCardAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
-        /// Only the first few, because the card has no room for more.
-        var items: [Item]
-        var left: Int
-    }
-    struct Item: Codable, Hashable, Identifiable {
-        var id: String
-        var title: String
-        var done = false
-    }
-
-    var title: String
-    /// Only tasks that are due, or all of them.
-    var dueOnly: Bool
-
-    static let rows = 3
-}
-
-/// The shopping list. Its own type, so that it and the tasks can both be there.
-struct ShoppingCardAttributes: ActivityAttributes {
-    typealias ContentState = ListCardAttributes.ContentState
-
-    static let rows = 6
-}
-
-struct ListCard: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: ListCardAttributes.self) { context in
-            TasksCardView(state: context.state, dueOnly: context.attributes.dueOnly)
-        } dynamicIsland: { context in
-            island(context.attributes.title, "checklist", context.state)
-        }
-    }
-}
-
-struct ShoppingCard: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: ShoppingCardAttributes.self) { context in
-            ShoppingCardView(state: context.state)
-        } dynamicIsland: { context in
-            island("Shopping", "cart", context.state)
-        }
-    }
-}
-
-private func island(_ title: String, _ symbol: String, _ state: ListCardAttributes.ContentState) -> DynamicIsland {
-    DynamicIsland {
-        DynamicIslandExpandedRegion(.leading) { Text(title) }
-        DynamicIslandExpandedRegion(.trailing) { Text("\(state.left) left") }
-    } compactLeading: {
-        Image(systemName: symbol)
-    } compactTrailing: {
-        Text("\(state.left)")
-    } minimal: {
-        Text("\(state.left)")
-    }
-}
-
 struct TasksCardView: View {
-    var state: ListCardAttributes.ContentState
-    var dueOnly: Bool
+    var list: BoardList
 
     var body: some View {
         let colors = CardColors.tasks
         HStack(spacing: 16) {
             VStack(spacing: 5) {
                 CardIconView(icon: .tasks, size: 50).foregroundStyle(colors.accent)
-                Text(state.left == 0 ? "All done" : "\(state.left) \(dueOnly ? "due" : "left")").font(.manrope(14, .bold)).fixedSize()
+                Text(list.status).font(.manrope(14, .bold)).fixedSize()
             }
             VStack(spacing: 0) {
-                ForEach(state.items) { item in
-                    if item.id != state.items.first?.id { colors.track.frame(height: 1) }
+                ForEach(list.items.prefix(3)) { item in
+                    if item.id != list.items.first?.id { colors.track.frame(height: 1) }
                     Button(intent: ToggleTask(taskID: item.id)) {
                         HStack(spacing: 9) {
                             CardTick(done: item.done, color: colors.accent)
@@ -98,7 +36,7 @@ struct TasksCardView: View {
 }
 
 struct ShoppingCardView: View {
-    var state: ListCardAttributes.ContentState
+    var list: BoardList
 
     var body: some View {
         let colors = CardColors.shopping
@@ -107,30 +45,73 @@ struct ShoppingCardView: View {
                 CardIconView(icon: .cart, size: 28).foregroundStyle(colors.accent)
                 Text("Shopping").font(.manrope(17, .bold))
                 Spacer()
-                Text(state.left == 0 ? "All done" : "\(state.left) left").font(.manrope(14, .bold)).foregroundStyle(colors.accent)
+                Text(list.status).font(.manrope(14, .bold)).foregroundStyle(colors.accent)
             }
             LazyVGrid(columns: [GridItem(spacing: 6), GridItem()], spacing: 5) {
-                ForEach(state.items) { item in
-                    Button(intent: TickShopping(id: item.id)) {
-                        HStack(spacing: 7) {
-                            CardTick(done: item.done, color: colors.accent)
-                            Text(item.title).strikethrough(item.done).lineLimit(1).minimumScaleFactor(0.8)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 9)
-                        .frame(height: 30)
-                        .background(colors.track, in: .capsule)
-                        .opacity(item.done ? 0.6 : 1)
-                        .contentShape(.capsule)
-                    }
-                    .accessibilityLabel((item.done ? "Untick " : "Tick ") + item.title)
+                ForEach(list.items) { item in
+                    ListChip(item: item, colors: colors, height: 30) { TickShopping(id: $0) }
                 }
             }
-            .font(.manrope(15, .semibold))
-            .buttonStyle(.plain)
         }
         .card(colors, vertical: 11)
     }
+}
+
+/// A list that shares the card: how many are left, and the first few to tick.
+struct ListBlock<Tick: AppIntent>: View {
+    var list: BoardList
+    var icon: CardIcon
+    var colors: CardColors
+    var height: CGFloat
+    var tick: (String) -> Tick
+
+    var body: some View {
+        let tall = height > 60, low = height < 45
+        HStack(spacing: 10) {
+            if tall {
+                VStack(spacing: 1) {
+                    CardIconView(icon: icon, size: 32).foregroundStyle(colors.accent)
+                    Text(list.status).font(.manrope(12, .bold))
+                }
+                .fixedSize()
+            } else {
+                CardIconView(icon: icon, size: low ? 24 : 28).foregroundStyle(colors.accent)
+                Text("\(list.left)").font(.manrope(16, .bold)).foregroundStyle(colors.accent).accessibilityLabel(list.status)
+            }
+            LazyVGrid(columns: [GridItem(spacing: 6), GridItem()], spacing: 5) {
+                ForEach(list.items.prefix(tall ? 4 : 2)) { ListChip(item: $0, colors: colors, height: low ? 27 : 30, tick: tick) }
+            }
+        }
+    }
+}
+
+private struct ListChip<Tick: AppIntent>: View {
+    var item: BoardList.Item
+    var colors: CardColors
+    var height: CGFloat
+    var tick: (String) -> Tick
+
+    var body: some View {
+        Button(intent: tick(item.id)) {
+            HStack(spacing: 7) {
+                CardTick(done: item.done, color: colors.accent)
+                Text(item.title).strikethrough(item.done).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .font(.manrope(height < 30 ? 14 : 15, .semibold))
+            .padding(.horizontal, 9)
+            .frame(height: height)
+            .background(colors.track, in: .capsule)
+            .opacity(item.done ? 0.6 : 1)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((item.done ? "Untick " : "Tick ") + item.title)
+    }
+}
+
+extension BoardList {
+    var status: String { left == 0 ? "All done" : "\(left) \(dueOnly ? "due" : "left")" }
 }
 
 struct TickShopping: LiveActivityIntent {
@@ -158,7 +139,7 @@ struct ShowShopping: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET
-        try await Shopping.shared.showCard()
+        await Boards.shared.pinShopping(true)
         #endif
         return .result()
     }
@@ -181,7 +162,7 @@ struct ShowTasks: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET
-        try await ListCards.showTasks(Store.shared.snapshot)
+        await Boards.shared.pinTasks(true)
         #endif
         return .result()
     }

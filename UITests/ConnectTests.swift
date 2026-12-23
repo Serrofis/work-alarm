@@ -50,40 +50,38 @@ final class ConnectTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "The app closed after reopening")
     }
 
-    /// On the real Lock Screen: a card that is due at once, its turn at the start of the event, and one that iOS adds later by itself.
+    /// On the real Lock Screen: the work alarm, the card that iOS adds by itself at that time, and what joins it later.
     @MainActor
     private func checkLiveCards(_ app: XCUIApplication) {
         sleep(3)
-        wake()
-        openPile()
-        shows("Card event", within: 10, "lock")
-        shows("Home", within: 2, "lock")
-        shows("Last alarm", within: 2, "lock")
-        sleep(75)
-        wake()
-        openPile()
-        // iOS redraws the card some time after the event starts. The screen goes dark in between.
-        let from = Date()
-        let turned = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event' AND label CONTAINS 'ends in'")).firstMatch
-        while !turned.waitForExistence(timeout: 25), Date().timeIntervalSince(from) < 180 {
-            wake()
-            openPile()
-        }
-        print("TIMING turned after \(Date().timeIntervalSince(from)) s")
-        shows("ends in", within: 5, "lock-started")
-        sleep(20)
-        wake()
-        openPile()
-        shows("Later event", within: 40, "lock-later")
-
-        // The work alarm rings, and stopping it works.
-        shows("Work in 10 minutes", within: 330, "alarm")
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        shows("Work in 30 minutes", within: 130, "alarm")
         let stop = springboard.buttons.matching(NSPredicate(format: "label ==[c] 'Stop'")).firstMatch
-        print("TIMING stop button: \(stop.exists)")
         // On the Lock Screen it slides.
         if stop.exists { stop.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.86))) }
         sleep(3)
-        print("TIMING still ringing: \(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Work in 10 minutes'")).firstMatch.exists)")
+        print("TIMING still ringing: \(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Work in 30 minutes'")).firstMatch.exists)")
+        wake()
+        shows("Work starts in", within: 20, "lock")
+        sleep(15)
+
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        app.tabBars.buttons["Day"].tap()
+        app.scrollViews.firstMatch.swipeDown()   // Syncs.
+        XCTAssertTrue(app.staticTexts["Card event"].firstMatch.waitForExistence(timeout: 20), "The new event didn't arrive")
+        sleep(3)
+        wake()
+        for part in ["Work starts in", "Card event in", "Later event in"] { shows(part, within: 5, "lock-together") }
+        XCTAssertFalse(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Show less'")).firstMatch.exists, "The cards are piled up")
+        let cards = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Work starts in'")).count
+        print("TIMING places that say Work starts in: \(cards)")
+        // iOS redraws the card some time after the event starts. The screen goes dark in between.
+        let from = Date()
+        let turned = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event ends in'")).firstMatch
+        while !turned.waitForExistence(timeout: 25), Date().timeIntervalSince(from) < 240 { wake() }
+        print("TIMING turned after \(Date().timeIntervalSince(from)) s")
+        shows("Card event ends in", within: 5, "lock-started")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }
@@ -102,24 +100,11 @@ final class ConnectTests: XCTestCase {
         for _ in 0..<4 {
             XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
             sleep(3)
-            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS ' left' OR label CONTAINS ', rings '")).firstMatch.exists { return }
+            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS ' left' OR label BEGINSWITH 'Tick ' OR label CONTAINS ', rings '")).firstMatch.exists { return }
         }
     }
 
-    /// Several cards lie in a pile, which a tap opens.
-    @MainActor
-    private func openPile() {
-        let allow = springboard.buttons["Allow"].firstMatch
-        if allow.waitForExistence(timeout: 2) { allow.tap() }
-        // The first tap only lights up a dimmed screen. One too many would open the app.
-        let opened = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Show less'")).firstMatch
-        for _ in 0..<2 where !opened.exists {
-            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.66)).tap()
-            _ = opened.waitForExistence(timeout: 4)
-        }
-    }
-
-    /// Without the event cards: a timer, the tasks and the shopping list, started in the app and used on the Lock Screen.
+    /// A timer, the tasks and the shopping list, started in the app and used on the Lock Screen, where they share one card.
     @MainActor
     func testHandStartedCards() {
         continueAfterFailure = true
@@ -130,9 +115,9 @@ final class ConnectTests: XCTestCase {
         }
         func lockButton(_ start: String) -> XCUIElement { springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
-        // Without the event cards, which would lie on top.
+        // Without events, to begin with a card that has one thing on it.
         app.buttons["Calendars and settings"].tap()
-        tapWhenFound(app.switches["Live cards"].switches.firstMatch)
+        tapWhenFound(app.switches["Events on the live card"].switches.firstMatch)
         app.navigationBars.buttons["Done"].tap()
         sleep(5)
 
@@ -158,7 +143,6 @@ final class ConnectTests: XCTestCase {
         tickOnLockScreen("Tick Task", "lock-tasks")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        tapWhenFound(app.buttons["Take off the Lock Screen"].firstMatch)
 
         // Shopping: tapped together in its own tab, and ticked on the Lock Screen.
         app.tabBars.buttons["Shopping"].tap()
@@ -172,6 +156,14 @@ final class ConnectTests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.buttons["Untick Tomatoes"].waitForExistence(timeout: 10), "The app doesn't know about the tick")
+
+        // All at once, with a timer that rings.
+        app.tabBars.buttons["Alarms"].tap()
+        tapWhenFound(app.buttons["Laundry 60 min"].firstMatch)
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 10), "The second timer didn't start")
+        wake()
+        for part in ["Laundry", "Tick Task", "Tick Bananas"] { shows(part, within: 5, "lock-all") }
+        XCTAssertFalse(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Show less'")).firstMatch.exists, "The cards are piled up")
     }
 
     @MainActor
@@ -195,6 +187,51 @@ final class ConnectTests: XCTestCase {
         let allow = springboard.buttons["Allow"].firstMatch
         if allow.exists { allow.tap() }
         sleep(1)
+    }
+
+    /// The timer is an ordinary alarm underneath, which has to ring on the second.
+    @MainActor
+    func testTimerRings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-timer", "40"]
+        app.launch()
+        let from = Date()
+        XCTAssertTrue(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Test timer'")).firstMatch.waitForExistence(timeout: 100), "It didn't ring")
+        print("TIMING the 40 s timer rang after \(Date().timeIntervalSince(from)) s")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-timer-rings.png"))
+        let stop = springboard.buttons.matching(NSPredicate(format: "label ==[c] 'Stop'")).firstMatch
+        if stop.exists { stop.tap() }
+    }
+
+    /// A made-up sound of 50 seconds becomes a ringtone of at most 30.
+    @MainActor
+    func testRingtone() throws {
+        let sound = URL(filePath: "/tmp/Test sound.wav")
+        var samples = Data()
+        for n in 0..<50 * 8000 {
+            let value = Int16(12_000 * sin(Double(n) * 0.35) * abs(sin(Double(n) / 9000)))
+            withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
+        }
+        func bytes(_ number: Int, _ count: Int) -> Data { Data((0..<count).map { UInt8(number >> (8 * $0) & 255) }) }
+        let head = Data("RIFF".utf8) + bytes(36 + samples.count, 4) + Data("WAVEfmt ".utf8) + bytes(16, 4) + bytes(1, 2) + bytes(1, 2) + bytes(8000, 4) + bytes(16_000, 4) + bytes(2, 2) + bytes(16, 2) + Data("data".utf8) + bytes(samples.count, 4)
+        try (head + samples).write(to: sound)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-tab", "alarms", "-sound", sound.path]
+        app.launch()
+        let make = app.buttons["Make it"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 20), "The file didn't open: \(app.debugDescription)")
+        app.buttons["Listen"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 10), "It doesn't play")
+        app.otherElements["Part of the file"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-ringtone.png"))
+        make.tap()
+        let share = app.buttons["Set as ringtone"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 20), "It wasn't made: \(app.debugDescription)")
+        share.tap()
+        sleep(6)
+        print("TIMING Use as Ringtone in the share sheet: \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'ringtone'")).allElementsBoundByIndex.map(\.label))")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-ringtone-share.png"))
     }
 
     /// Runs after the test above, which leaves the app connected.

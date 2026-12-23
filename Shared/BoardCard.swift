@@ -1,0 +1,102 @@
+import ActivityKit
+import SwiftUI
+import WidgetKit
+
+struct BoardAttributes: ActivityAttributes, Equatable {
+    typealias ContentState = Board
+
+    var id: String
+    var opens: Date
+    /// What the iPhone says when the card appears by itself, fixed when it is scheduled.
+    var alert: String
+}
+
+struct BoardCard: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: BoardAttributes.self) { context in
+            BoardView(board: context.state, changed: context.isStale)
+                .activityBackgroundTint(.clear)
+                .activitySystemActionForegroundColor(.white)
+        } dynamicIsland: { context in
+            let parts = context.state.parts(at: context.state.now(changed: context.isStale))
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.bottom) { BoardView(board: context.state, changed: context.isStale) }
+            } compactLeading: {
+                if let first = parts.first { CardIconView(icon: first.icon, size: 22).foregroundStyle(first.colors.accent) }
+            } compactTrailing: {
+                Text(parts.count > 1 ? "+\(parts.count - 1)" : "")
+            } minimal: {
+                if let first = parts.first { CardIconView(icon: first.icon, size: 22).foregroundStyle(first.colors.accent) }
+            }
+        }
+    }
+}
+
+extension Board {
+    /// A waiting card is drawn before it appears, and one that iOS redraws has reached its next change.
+    func now(changed: Bool) -> Date { max(.now, from, changed ? changes ?? from : from) }
+}
+
+extension Board.Part {
+    var colors: CardColors {
+        switch self {
+        case let .event(card): card.colors
+        case .timer: .timer
+        case .shopping: .shopping
+        case .tasks: .tasks
+        }
+    }
+    var icon: CardIcon {
+        switch self {
+        case let .event(card): card.icon
+        case let .timer(timer): .timer(timer.name)
+        case .shopping: .cart
+        case .tasks: .tasks
+        }
+    }
+}
+
+/// One thing fills the card. Several each get a block in their own colour, one above the other.
+struct BoardView: View {
+    var board: Board
+    var changed = false
+
+    private static let height: CGFloat = 158, gap: CGFloat = 4
+
+    var body: some View {
+        let now = board.now(changed: changed)
+        let parts = board.parts(at: now)
+        if parts.count > 1 {
+            let height = (Self.height - Self.gap * CGFloat(parts.count - 1)) / CGFloat(parts.count)
+            VStack(spacing: Self.gap) {
+                ForEach(parts) { part in
+                    block(part, now, height)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: height)
+                        .background(part.colors.gradient, in: .rect(cornerRadius: min(20, height * 0.36)))
+                }
+            }
+            .dynamicTypeSize(.large)
+        } else if let part = parts.first {
+            switch part {
+            case let .event(card): EventCardView(card: card, now: now)
+            case let .timer(timer): TimerCardView(timer: timer, now: now)
+            case let .shopping(list): ShoppingCardView(list: list)
+            case let .tasks(list): TasksCardView(list: list)
+            }
+        } else {
+            Text("All done for now").font(.manrope(17, .bold)).frame(maxWidth: .infinity).card(.work)
+        }
+    }
+
+    @ViewBuilder private func block(_ part: Board.Part, _ now: Date, _ height: CGFloat) -> some View {
+        switch part {
+        case let .event(card): EventBlock(card: card, now: now, height: height)
+        case let .timer(timer): TimerBlock(timer: timer, now: now, height: height)
+        case let .shopping(list): ListBlock(list: list, icon: .cart, colors: .shopping, height: height) { TickShopping(id: $0) }
+        case let .tasks(list): ListBlock(list: list, icon: .tasks, colors: .tasks, height: height) { ToggleTask(taskID: $0) }
+        }
+    }
+}

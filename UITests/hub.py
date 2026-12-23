@@ -45,25 +45,33 @@ for id, events in EVENTS.items():
     ANSWERS[f"/api/cal/calendars/{id}/events"] = {"items": events}
 
 
-def add_live_cards():
-    """One event that starts 90 seconds after the app connects, and one whose card is due after two minutes."""
+def move_shift():
+    """Today's shift moves, so that its first alarm rings, and the live card appears by itself, 90 seconds after the app connects."""
     now = datetime.now().astimezone()
-    for name, start in [("Card event", now + timedelta(seconds=90)), ("Later event", now + timedelta(minutes=62))]:
-        EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
-                                   "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
-    # Today's shift moves, so that its last alarm rings five minutes after the app connects.
-    shift = {"start": (now + timedelta(minutes=15)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
+    shift = {"start": (now + timedelta(minutes=31, seconds=30)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
     feed = ANSWERS["/api/cal/shifts"]
     feed["items"] = [shift] + [item for item in feed["items"] if item["start"] > at(1)]
 
 
+def add_events():
+    """One that starts 80 seconds after the app reads it, and one for later."""
+    now = datetime.now().astimezone()
+    for name, start in [("Card event", now + timedelta(seconds=80)), ("Later event", now + timedelta(hours=2))]:
+        EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
+                                   "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
+
+
 class Hub(BaseHTTPRequestHandler):
-    connected = False
+    connected = None
+    has_events = False
 
     def do_GET(self):
         if not Hub.connected:
-            Hub.connected = True
-            add_live_cards()
+            Hub.connected = datetime.now()
+            move_shift()
+        if not Hub.has_events and datetime.now() - Hub.connected > timedelta(seconds=110):
+            Hub.has_events = True
+            add_events()
         answer = ANSWERS.get(unquote(urlsplit(self.path).path))
         body = json.dumps(answer or {"error": "not found"}).encode()
         self.send_response(200 if answer else 404)

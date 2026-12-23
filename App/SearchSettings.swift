@@ -88,7 +88,7 @@ struct SettingsView: View {
                     Text("Shifts have alarms instead. Open an event to give it its own reminder.")
                 }
                 Section {
-                    Toggle("Live cards", isOn: Binding(get: { store.settings.liveCards ?? true }, set: { store.settings.liveCards = $0 }))
+                    Toggle("Events on the live card", isOn: Binding(get: { store.settings.liveCards ?? true }, set: { store.settings.liveCards = $0 }))
                     if store.settings.liveCards ?? true {
                         Picker("Wind down before work", selection: Binding(get: { store.settings.sleepHours ?? 8 }, set: { store.settings.sleepHours = $0 })) {
                             Text("Off").tag(0.0)
@@ -99,7 +99,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Lock Screen")
                 } footer: {
-                    Text("A live card counts down to each event from an hour before, and to work from the first alarm. Wind down comes an hour before bedtime. Hide names leaves out what events are called, on those cards and in Lock Screen widgets. A task card you start yourself still shows the tasks. The next \(CardPlanner.limit) cards are set each time you open the app.")
+                    Text("There is one live card, because iPhone piles up several from the same app. It counts down to work from the first alarm, to other events from an hour before, and to bedtime. Timers and pinned lists join it, and so does what comes later that day. Hide names leaves out what events are called, there and in Lock Screen widgets. Tasks you pin still show.")
                 }
                 Section {
                     if let connection = store.connection {

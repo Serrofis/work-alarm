@@ -173,14 +173,14 @@ let rota = item("EM Shift", work.start, work.end, notes: "From EM Shifts sheet")
 let two = cards([supper, rota, item("Holiday", clock(23, 0), clock(24, 0), allDay: true)], [work])
 check(two.map(\.title) == ["Work", "Supper"], "work and timed events get cards, all-day events don't")
 check(two[0].opens == clock(23, 6, 30) && two[1].opens == clock(23, 17), "work's card comes with the first alarm, others an hour before")
-check(two[0].after == "Supper" && two[0].afterTime == "18:00" && two[0].before == ["Last alarm 06:50"] && two[1].before == ["Home"], "what the cards say")
+check(two[0].before == ["Last alarm 06:50"] && two[1].before == ["Home"], "what the cards say")
 let secret = cards([supper], [work], hides: true)
-check(secret.map(\.title) == ["Work", "Event"] && secret[0].after == "Event" && secret[1].before == [], "hidden names and places are left out of the cards")
+check(secret.map(\.title) == ["Work", "Event"] && secret[1].before == [], "hidden names and places are left out of the cards")
 check(cards([], [work], skipped: [work.start]).isEmpty && cards([], [work], off: [clock(23, 6, 30)])[0].opens == clock(23, 6, 40), "work's card follows its alarms")
 check(cards([item("my shift", clock(23, 7), clock(23, 15)), rota], [work]).map(\.kind) == [.shift], "a shift on two calendars gets one card")
-check(cards((0..<9).map { item("\($0)", clock(22, 13 + $0), clock(22, 14 + $0)) }).map(\.title) == ["0", "1", "2", "3"], "only the next four")
+check(cards((0..<9).map { item("\($0)", clock(22, 13 + $0), clock(22, 14 + $0)) }).count == 9, "a busy day gets them all")
 check(cards([item("on", clock(22, 11), clock(22, 13)), item("over", clock(22, 9), clock(22, 10))]).map(\.title) == ["on"], "a card lasts until the event ends")
-check(cards([item("festival", clock(22, 3), clock(24, 3))]).isEmpty, "a very long event gives up its place after eight hours")
+check(cards([item("festival", clock(22, 1), clock(24, 3))]).isEmpty, "a very long event gives up its place after twelve hours")
 check(cards([item("walk", clock(22, 13), clock(22, 18))], rain: clock(22, 17))[0].before == ["Rain from 17:00"] && cards([item("walk", clock(22, 13), clock(22, 16))], rain: clock(22, 17))[0].before == [], "rain is told when it matters")
 
 let bed = cards([], [work], sleep: 8)
@@ -216,6 +216,22 @@ check(tapped.items.map(\.title) == ["Dog food"], "ticked things can be cleared")
 tapped.forget("Dog food")
 check(tapped == ShoppingList(), "own things can be forgotten")
 check([CardIcon.timer("Laundry"), .timer("Oven"), .timer("Nap"), .timer("Meeting")] == [.washer, .flame, .moon, .stopwatch], "timers get a fitting icon")
+
+// The one card, with everything on it.
+func part(_ id: String, _ opens: Date, _ start: Date, _ end: Date) -> EventCard { EventCard(id: id, kind: .event, title: id, start: start, end: end, opens: opens) }
+let shiftPart = part("work", clock(22, 6), clock(22, 7), clock(22, 15)), dinnerPart = part("dinner", clock(22, 17), clock(22, 18), clock(22, 20)), nextDay = part("next", clock(23, 6), clock(23, 7), clock(23, 15))
+check(BoardPlanner.groups([nextDay, dinnerPart, shiftPart], from: nil).map { $0.map(\.id) } == [["work", "dinner"], ["next"]], "a day shares one card")
+check(BoardPlanner.groups([dinnerPart, nextDay], from: noon).map { $0.map(\.id) } == [["dinner"], ["next"]], "what comes later that day joins the card that is there")
+check(BoardPlanner.groups([nextDay], from: noon).map { $0.map(\.id) } == [[], ["next"]], "and tomorrow waits for its own")
+let oven = BoardTimer(id: UUID(), name: "Oven", started: noon, rings: clock(22, 13)), nap = BoardTimer(id: UUID(), name: "Nap", started: noon, rings: clock(22, 14))
+let list = BoardList(items: [.init(id: "Milk", title: "Milk")], left: 1)
+var busy = Board(from: noon, events: [shiftPart, dinnerPart], timers: [oven, nap], tasks: list, shopping: list)
+check(busy.parts(at: noon).map(\.id) == ["work", oven.id.uuidString, "shopping", "tasks"], "four blocks, and lists go before a second timer")
+busy.tasks = nil
+busy.timers = [oven]
+check(busy.parts(at: noon).map(\.id) == ["work", oven.id.uuidString, "shopping", "dinner"], "what comes later goes last")
+check(busy.parts(at: clock(22, 17, 30)).map(\.id) == ["dinner", oven.id.uuidString, "shopping"], "finished events leave, and what is on moves up")
+check(busy.nextChange(after: noon) == clock(22, 13) && busy.nextChange(after: clock(22, 13)) == clock(22, 15), "the card is drawn again when something starts or ends")
 
 // Reading times by hand has to agree with Foundation.
 let iso = ISO8601DateFormatter()

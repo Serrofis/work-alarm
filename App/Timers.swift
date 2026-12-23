@@ -13,13 +13,7 @@ struct TimerPreset: Codable, Hashable {
 final class Timers: ObservableObject {
     static let shared = Timers()
 
-    struct Running: Codable, Identifiable, Equatable {
-        var id: UUID
-        var name: String
-        var rings: Date
-    }
-
-    @Published private(set) var running: [Running] { didSet { save(running, "timers") } }
+    @Published private(set) var running: [BoardTimer] { didSet { save(running, "timers") } }
     @Published var presets: [TimerPreset] { didSet { save(presets, "timerPresets") } }
 
     private init() {
@@ -32,20 +26,24 @@ final class Timers: ObservableObject {
 
     func start(_ name: String, seconds: TimeInterval) async throws {
         guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw HubError.alarmAccess }
+        // An alarm at a set time, because iOS gives its own timers a card of their own.
+        let rings = Date.now.addingTimeInterval(seconds)
         let title: LocalizedStringResource = "\(name)"
-        let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: AlarmSetter.alert(title), countdown: .init(title: title)),
-                                         metadata: TimerMetadata(name: name), tintColor: (Store.shared.settings.theme ?? .forest).palette.accentDeep)
-        await LiveCards.makeRoom()
+        let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: AlarmSetter.alert(title)),
+                                         metadata: TimerMetadata(), tintColor: (Store.shared.settings.theme ?? .forest).palette.accentDeep)
         let id = AlarmSetter.timerID()
-        _ = try await AlarmManager.shared.schedule(id: id, configuration: .timer(duration: seconds, attributes: attributes))
-        running.append(Running(id: id, name: name, rings: .now.addingTimeInterval(seconds)))
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: .init(
+            countdownDuration: nil, schedule: .fixed(rings), attributes: attributes, stopIntent: AlarmStopped(), secondaryIntent: nil, sound: .default))
+        running.append(BoardTimer(id: id, name: name, started: .now, rings: rings))
+        await Boards.shared.update(byHand: true)
     }
 
-    func stop(_ id: UUID) {
+    func stop(_ id: UUID) async {
         // A ringing one has to be stopped, a waiting one cancelled.
         try? AlarmManager.shared.stop(id: id)
         try? AlarmManager.shared.cancel(id: id)
         running.removeAll { $0.id == id }
+        await Boards.shared.update()
     }
 
     /// Forgets timers that were stopped outside the app.
@@ -75,7 +73,7 @@ struct TimersSection: View {
                     Text(timer.name).lineLimit(1)
                     Spacer()
                     if timer.rings > .now { Text(timerInterval: Date.now...timer.rings, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing).foregroundStyle(palette.accent) }
-                    Button("Stop") { timers.stop(timer.id) }.foregroundStyle(palette.muted).padding(.leading, 12)
+                    Button("Stop") { Task { await timers.stop(timer.id) } }.foregroundStyle(palette.muted).padding(.leading, 12)
                 }
                 .row()
             }

@@ -13,6 +13,8 @@ struct CardColors {
         self.accent = Color(hex: accent)
     }
 
+    var gradient: LinearGradient { LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing) }
+
     static let work = CardColors(0x46260F, 0x1F1009, 0xFFB067)
     static let event = CardColors(0x37194D, 0x190B26, 0xDBA4FF)
     static let shared = CardColors(0x4F1530, 0x250917, 0xFF9DBF)
@@ -35,12 +37,15 @@ struct CardIconView: View {
 struct CardCountdown: View {
     var range: ClosedRange<Date>
     var color: Color
+    var size: CGFloat = 34
+    var trailing = false
 
     var body: some View {
         Text(timerInterval: range, countsDown: true)
-            .font(.manrope(34, .bold)).monospacedDigit().foregroundStyle(color)
+            .font(.manrope(size, .bold)).monospacedDigit().foregroundStyle(color)
             .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(trailing ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
     }
 }
 
@@ -70,8 +75,6 @@ extension View {
         foregroundStyle(colors.text)
             .dynamicTypeSize(.large)
             .padding(.horizontal, 16).padding(.vertical, vertical)
-            .background(LinearGradient(colors: [colors.top, colors.bottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .activityBackgroundTint(colors.bottom)
-            .activitySystemActionForegroundColor(colors.text)
+            .background(colors.gradient)
     }
 }

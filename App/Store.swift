@@ -177,7 +177,7 @@ final class Store: ObservableObject {
         if snapshot[keyPath: part] != value { snapshot[keyPath: part] = value }
     }
 
-    private var cards: [EventCard] {
+    var cards: [EventCard] {
         guard settings.liveCards ?? true else { return [] }
         let rain = snapshot.front?.fresh(at: .now, calendar).weather?.rainFrom.flatMap(Day.instant)
         return CardPlanner.plan(events: snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, shifts: snapshot.shifts,
@@ -203,9 +203,7 @@ final class Store: ObservableObject {
         take(\.hidden, settings.hiddenCalendars)
         take(\.theme, settings.theme)
         take(\.hidesNames, settings.hidesNames)
-        if let problem = await LiveCards.apply(cards) { problems.append(problem) }
-        await ListCards.refresh(snapshot)
-        await Shopping.shared.updateCard()
+        if let problem = await Boards.shared.update() { problems.append(problem) }
         keep()
         if let widgetAccess, SnapshotStore.sharedFolder == nil, widgetAccess != Keychain.load(WidgetAccess.self, .widgetKey) { _ = Keychain.save(widgetAccess, .widgetKey) }
         tellWidgets()
@@ -283,7 +281,7 @@ final class Store: ObservableObject {
         let done = !snapshot.tasks[index].done
         snapshot.tasks[index].done = done   // Shown at once; the sync after it puts it right if the box refuses.
         keep()
-        await ListCards.refresh(snapshot)
+        await Boards.shared.update()
         if await change({ [$0.changeTask(taskID, ["done": done])] }) { tellWidgets() }
     }
 }

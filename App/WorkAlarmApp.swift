@@ -18,7 +18,12 @@ struct WorkAlarmApp: App {
         }
         .onChange(of: phase) { _, phase in
             switch phase {
-            case .active: Task { await Store.shared.syncIfOld() }
+            case .active:
+                Task { await Store.shared.syncIfOld() }
+                #if DEBUG
+                let seconds = UserDefaults.standard.double(forKey: "timer")   // For the UI test.
+                if seconds > 0 && Timers.shared.running.isEmpty { Task { try? await Timers.shared.start("Test timer", seconds: seconds) } }
+                #endif
             case .background: Self.scheduleRefresh()
             default: break
             }
@@ -34,7 +39,8 @@ struct WorkAlarmApp: App {
         switch UserDefaults.standard.string(forKey: "tab") {
         case "widgets": WidgetGallery(page: 1)
         case "lock": LockGallery()
-        case "cards": CardGallery()
+        case "cards": CardGallery(together: false)
+        case "boards": CardGallery(together: true)
         case "widgets2": WidgetGallery(page: 2)
         case "front": WidgetSourceGallery(page: 3)
         case "widgetSource": WidgetSourceGallery()

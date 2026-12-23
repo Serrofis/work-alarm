@@ -1,23 +1,12 @@
-import ActivityKit
 import SwiftUI
-import WidgetKit
 
-struct LiveCardAttributes: ActivityAttributes {
-    typealias ContentState = EventCard
-
-    /// The event and its start, so that a moved event gets a new card.
-    var id: String
-    var opens: Date
-    /// What the iPhone says when the card appears, fixed when it is scheduled.
-    var alert: String
-}
-
-/// The card itself. It redraws by itself once, at the start of the event, because its content counts as stale from then on.
-struct LiveCardView: View {
+/// An event that has the whole card.
+struct EventCardView: View {
     var card: EventCard
-    var started: Bool
+    var now: Date
 
-    private var range: ClosedRange<Date> { started ? card.start...max(card.end, card.start) : card.opens...max(card.start, card.opens) }
+    private var started: Bool { card.start <= now }
+    private var range: ClosedRange<Date> { card.range(at: now) }
 
     var body: some View {
         switch card.kind {
@@ -46,14 +35,9 @@ struct LiveCardView: View {
                 icon(.work, colors, 50)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(started ? "Work ends in" : "Work starts in").font(.manrope(14)).foregroundStyle(colors.muted)
-                    CardCountdown(range: range, color: colors.accent)
+                    CardCountdown(range: card.countdown(at: now), color: colors.accent)
                 }
-                if started, let after = card.after {
-                    side(104) {
-                        Text(after).font(.manrope(14, .bold))
-                        if let time = card.afterTime { Text("at " + time).foregroundStyle(colors.muted) }
-                    }
-                } else if !started {
+                if !started {
                     side(104) { ForEach(card.before, id: \.self) { Text($0) } }
                 }
             }
@@ -82,7 +66,7 @@ struct LiveCardView: View {
                 icon(symbol, colors, 44)
             }
             HStack(spacing: 12) {
-                CardCountdown(range: range, color: colors.accent)
+                CardCountdown(range: card.countdown(at: now), color: colors.accent)
                 if !started && !card.before.isEmpty { side(150) { ForEach(card.before, id: \.self) { Text($0).fontWeight(.semibold) } } }
             }
             CardBar(range: range, color: colors.accent)
@@ -95,7 +79,7 @@ struct LiveCardView: View {
             icon(.moon, colors, 66)
             VStack(alignment: .leading, spacing: 0) {
                 Text(started ? "Alarm in" : "Time to sleep in").font(.manrope(14)).foregroundStyle(colors.muted)
-                CardCountdown(range: range, color: colors.accent)
+                CardCountdown(range: card.countdown(at: now), color: colors.accent)
                 Text(started ? "It rings at \(card.end.clock)" : "\((card.end.timeIntervalSince(card.start) / 3600).formatted()) h until the alarm at \(card.end.clock)")
                     .font(.manrope(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -104,33 +88,69 @@ struct LiveCardView: View {
     }
 }
 
-extension EventCard {
-    var symbol: String {
-        switch kind {
-        case .shift: "briefcase.fill"
-        case .sleep: "bed.double.fill"
-        case .event, .shared: "calendar"
+/// An event that shares the card.
+struct EventBlock: View {
+    var card: EventCard
+    var now: Date
+    var height: CGFloat
+
+    var body: some View {
+        let started = card.start <= now
+        let tall = height > 60, low = height < 45
+        HStack(spacing: 11) {
+            CardIconView(icon: card.icon, size: tall ? 42 : low ? 24 : 32).foregroundStyle(card.colors.accent)
+            if low {
+                Text(card.heading(started: started)).font(.manrope(14, .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                CardCountdown(range: card.countdown(at: now), color: card.colors.accent, size: 20, trailing: true).frame(width: 92)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(card.heading(started: started)).font(.manrope(tall ? 14 : 12, .semibold)).foregroundStyle(card.colors.muted)
+                    CardCountdown(range: card.countdown(at: now), color: card.colors.accent, size: tall ? 29 : 23)
+                }
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(card.start.clock + (card.end > card.start ? "–" + card.end.clock : "")).font(.manrope(13, .bold))
+                    if tall && !started, let more = card.before.first { Text(more).font(.manrope(12)).foregroundStyle(card.colors.muted) }
+                }
+                .minimumScaleFactor(0.8)
+                .frame(width: 104, alignment: .trailing)
+            }
         }
+        .lineLimit(1)
     }
 }
 
-struct LiveCard: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: LiveCardAttributes.self) { context in
-            LiveCardView(card: context.state, started: context.isStale)
-        } dynamicIsland: { context in
-            let card = context.state, end = context.isStale ? card.end : card.start
-            return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Text(card.title).lineLimit(1) }
-                DynamicIslandExpandedRegion(.trailing) { Text(end.clock) }
-                DynamicIslandExpandedRegion(.bottom) { Text(timerInterval: min(card.opens, end)...end, countsDown: true).font(.title.bold()) }
-            } compactLeading: {
-                Image(systemName: card.symbol)
-            } compactTrailing: {
-                Text(end.clock)
-            } minimal: {
-                Image(systemName: card.symbol)
-            }
+extension EventCard {
+    var colors: CardColors {
+        switch kind {
+        case .shift: .work
+        case .event: .event
+        case .shared: .shared
+        case .sleep: .sleep
         }
+    }
+    var icon: CardIcon {
+        switch kind {
+        case .shift: .work
+        case .event: .event
+        case .shared: .heart
+        case .sleep: .moon
+        }
+    }
+
+    func heading(started: Bool) -> String {
+        switch kind {
+        case .shift: started ? "Work ends in" : "Work starts in"
+        case .sleep: started ? "Alarm in" : "Time to sleep in"
+        case .event, .shared: title + (started ? " ends in" : " in")
+        }
+    }
+
+    /// The stretch the bar runs through: from when the card appears to the start, and then to the end.
+    func range(at now: Date) -> ClosedRange<Date> { start <= now ? start...max(end, start) : opens...max(start, opens) }
+
+    /// The same for the time left, which would stand still before the range begins.
+    func countdown(at now: Date) -> ClosedRange<Date> {
+        let range = range(at: now)
+        return min(range.lowerBound, now)...range.upperBound
     }
 }

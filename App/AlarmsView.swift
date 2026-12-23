@@ -4,6 +4,7 @@ struct AlarmsView: View {
     @Environment(\.palette) private var palette
     @ObservedObject private var store = Store.shared
     @State private var editing = false
+    @State private var makingRingtone = UserDefaults.standard.string(forKey: "sound") != nil
 
     var body: some View {
         let shifts = store.snapshot.shifts.filter { $0.start > .now }
@@ -30,6 +31,16 @@ struct AlarmsView: View {
                 Text("No upcoming shifts").foregroundStyle(palette.muted).row()
             }
             TimersSection().padding(.top, 26)
+            Button { makingRingtone = true } label: {
+                HStack {
+                    Label("Ringtone maker", systemImage: "bell.and.waves.left.and.right")
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(palette.muted)
+                }
+                .row()
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 14)
             if !shifts.isEmpty {
                 Text("Shifts").font(.manrope(19, .bold)).padding(.top, 26).padding(.bottom, 8)
                 ForEach(shifts) { shift in
@@ -50,6 +61,7 @@ struct AlarmsView: View {
             Text("\(store.snapshot.alarms.count) alarms are set. They ring in silent mode and Focus too.").font(.manrope(14)).foregroundStyle(palette.muted).padding(.top, 18)
         }
         .tint(palette.accentDeep)
+        .sheet(isPresented: $makingRingtone) { RingtoneView().preferredColorScheme(.dark).tint(palette.accent).environment(\.palette, palette) }
         .sheet(isPresented: $editing) { LeadsEditor(leads: store.settings.leads).preferredColorScheme(.dark).tint(palette.accent) }
     }
 }

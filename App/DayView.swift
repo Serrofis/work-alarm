@@ -105,9 +105,10 @@ struct TaskList: View {
     @ObservedObject private var store = Store.shared
     @Binding var sheet: AppSheet?
     @Binding var showDone: Bool
-    @State private var pinned = false
+    @ObservedObject private var boards = Boards.shared
 
     var body: some View {
+        let pinned = boards.tasksPinned
         let open = store.snapshot.openTasks, done = TaskItem.ordered(store.snapshot.tasks.filter(\.done))
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -116,16 +117,12 @@ struct TaskList: View {
                 Text("\(open.count) to do").foregroundStyle(palette.muted)
                 if !open.isEmpty {
                     Button(pinned ? "Take off the Lock Screen" : "Show on the Lock Screen", systemImage: pinned ? "pin.fill" : "pin") {
-                        Task {
-                            if pinned { await ListCards.hide() } else { do { try await ListCards.showTasks(store.snapshot) } catch { store.show(error) } }
-                            pinned = ListCards.isShowing
-                        }
+                        Task { await boards.pinTasks(!pinned) }
                     }
                     .labelStyle(.iconOnly).foregroundStyle(palette.accent).frame(width: 40, height: 40)
                 }
             }
             .padding(.bottom, 8)
-            .onAppear { pinned = ListCards.isShowing }
             ForEach(open) { row($0) }
             if !done.isEmpty {
                 Button(showDone ? "Hide done" : "Show done (\(done.count))") { showDone.toggle() }.foregroundStyle(palette.muted).row()

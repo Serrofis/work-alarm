@@ -1,4 +1,3 @@
-import ActivityKit
 import SwiftUI
 
 @MainActor
@@ -8,75 +7,35 @@ final class Shopping: ObservableObject {
     @Published private(set) var list: ShoppingList {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(list), forKey: "shoppingList") }
     }
-    @Published private(set) var isPinned = false
 
     private init() {
         list = UserDefaults.standard.data(forKey: "shoppingList").flatMap { try? JSONDecoder().decode(ShoppingList.self, from: $0) } ?? ShoppingList()
         UserDefaults.standard.removeObject(forKey: "shopping")   // The copy of the groceries web app's list, up to 2.4.
-        isPinned = isShowing
     }
 
     func change(_ edit: (inout ShoppingList) -> Void) {
         edit(&list)
-        Task { await updateCard() }
+        Task { await Boards.shared.update() }
     }
 
     func tick(_ title: String) async {
         list.tick(title)
-        await updateCard(ticked: title)
-    }
-
-    // MARK: The card on the Lock Screen
-
-    private var cards: [Activity<ShoppingCardAttributes>] { Activity<ShoppingCardAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale } }
-    var isShowing: Bool { !cards.isEmpty }
-
-    private func state(after shown: [String], ticked: String?) -> ShoppingCardAttributes.ContentState {
-        .init(items: list.rows(after: shown, ticked: ticked, limit: ShoppingCardAttributes.rows).map { .init(id: $0.id, title: $0.title, done: $0.done) }, left: list.left)
-    }
-
-    func showCard() async throws {
-        await hideCard()
-        let state = state(after: [], ticked: nil)
-        guard state.left > 0 else { return }
-        await LiveCards.makeRoom()
-        _ = try Activity.request(attributes: ShoppingCardAttributes(), content: .init(state: state, staleDate: nil, relevanceScore: 200))
-        isPinned = true
-    }
-
-    func hideCard() async {
-        for card in cards { await card.end(nil, dismissalPolicy: .immediate) }
-        isPinned = false
-    }
-
-    /// The card stays when all is ticked, so that the last tick can be taken back. It goes with the next update.
-    func updateCard(ticked: String? = nil) async {
-        for card in cards {
-            let shown = card.content.state.items
-            let state = state(after: shown.map(\.id), ticked: ticked ?? shown.last(where: \.done)?.id)
-            if state.left == 0 && ticked == nil {
-                await card.end(nil, dismissalPolicy: .immediate)
-            } else if state != card.content.state {
-                await card.update(.init(state: state, staleDate: nil, relevanceScore: 200))
-            }
-        }
-        isPinned = isShowing
+        await Boards.shared.update(ticked: title)
     }
 }
 
 struct ShoppingView: View {
     @Environment(\.palette) private var palette
     @ObservedObject private var shopping = Shopping.shared
+    @ObservedObject private var boards = Boards.shared
     @State private var typed = ""
     @FocusState private var typing: Bool
 
     var body: some View {
         Page(title: "Shopping") {
-            if shopping.list.left > 0 || shopping.isPinned {
-                Button(shopping.isPinned ? "Take off the Lock Screen" : "Show on the Lock Screen", systemImage: shopping.isPinned ? "pin.fill" : "pin") {
-                    Task {
-                        if shopping.isPinned { await shopping.hideCard() } else { do { try await shopping.showCard() } catch { Store.shared.show(error) } }
-                    }
+            if shopping.list.left > 0 || boards.shoppingPinned {
+                Button(boards.shoppingPinned ? "Take off the Lock Screen" : "Show on the Lock Screen", systemImage: boards.shoppingPinned ? "pin.fill" : "pin") {
+                    Task { await boards.pinShopping(!boards.shoppingPinned) }
                 }
                 .labelStyle(.iconOnly).foregroundStyle(palette.accent).frame(width: 44, height: 44)
             }

@@ -23,10 +23,7 @@ struct LockScreenWidgets: WidgetBundle {
         LockCircleWidget()
         LockWeekWidget()
         LockNextWidget()
-        LiveCard()
-        TimerCard()
-        ListCard()
-        ShoppingCard()
+        BoardCard()
         LockScreenButtons().body
     }
 }
