@@ -209,11 +209,17 @@ final class ConnectTests: XCTestCase {
         let sound = URL(filePath: "/tmp/Test sound.wav")
         var samples = Data()
         for n in 0..<50 * 8000 {
-            let value = Int16(12_000 * sin(Double(n) * 0.35) * abs(sin(Double(n) / 9000)))
+            let wave: Double = sin(Double(n) * 0.35), swell: Double = abs(sin(Double(n) / 9000))
+            let value = Int16(12_000 * wave * swell)
             withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
         }
         func bytes(_ number: Int, _ count: Int) -> Data { Data((0..<count).map { UInt8(number >> (8 * $0) & 255) }) }
-        let head = Data("RIFF".utf8) + bytes(36 + samples.count, 4) + Data("WAVEfmt ".utf8) + bytes(16, 4) + bytes(1, 2) + bytes(1, 2) + bytes(8000, 4) + bytes(16_000, 4) + bytes(2, 2) + bytes(16, 2) + Data("data".utf8) + bytes(samples.count, 4)
+        var head = Data("RIFF".utf8)
+        head += bytes(36 + samples.count, 4)
+        head += Data("WAVEfmt ".utf8)
+        for (number, count) in [(16, 4), (1, 2), (1, 2), (8000, 4), (16_000, 4), (2, 2), (16, 2)] { head += bytes(number, count) }
+        head += Data("data".utf8)
+        head += bytes(samples.count, 4)
         try (head + samples).write(to: sound)
 
         let app = XCUIApplication()
