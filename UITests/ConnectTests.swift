@@ -57,6 +57,8 @@ final class ConnectTests: XCTestCase {
         wake()
         openPile()
         shows("Card event", within: 10, "lock")
+        shows("Home", within: 2, "lock")
+        shows("Last alarm", within: 2, "lock")
         sleep(75)
         wake()
         openPile()

@@ -32,6 +32,13 @@ struct LiveCardView: View {
         CardIconView(icon: icon, size: size).foregroundStyle(colors.accent)
     }
 
+    /// What stands to the right of the countdown. Its width is fixed, because the countdown takes all it can get.
+    private func side(_ width: CGFloat, @ViewBuilder _ lines: () -> some View) -> some View {
+        VStack(alignment: .trailing, spacing: 1, content: lines)
+            .font(.manrope(14)).lineLimit(1).minimumScaleFactor(0.8)
+            .frame(width: width, alignment: .trailing)
+    }
+
     /// The way through the shift, with a time at both ends.
     private func work(_ colors: CardColors) -> some View {
         VStack(spacing: 8) {
@@ -41,17 +48,14 @@ struct LiveCardView: View {
                     Text(started ? "Work ends in" : "Work starts in").font(.manrope(14)).foregroundStyle(colors.muted)
                     CardCountdown(range: range, color: colors.accent)
                 }
-                .layoutPriority(1)
-                VStack(alignment: .trailing, spacing: 1) {
-                    if started {
-                        if let after = card.after { Text(after).font(.manrope(14, .bold)) }
+                if started, let after = card.after {
+                    side(104) {
+                        Text(after).font(.manrope(14, .bold))
                         if let time = card.afterTime { Text("at " + time).foregroundStyle(colors.muted) }
-                    } else {
-                        ForEach(card.before, id: \.self) { Text($0) }
                     }
+                } else if !started {
+                    side(104) { ForEach(card.before, id: \.self) { Text($0) } }
                 }
-                .font(.manrope(14)).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: 104, alignment: .trailing)
             }
             HStack(spacing: 9) {
                 Text(range.lowerBound.clock)
@@ -77,11 +81,9 @@ struct LiveCardView: View {
                 Spacer(minLength: 0)
                 icon(symbol, colors, 44)
             }
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                CardCountdown(range: range, color: colors.accent).layoutPriority(1)
-                VStack(alignment: .trailing, spacing: 0) { ForEach(started ? [] : card.before, id: \.self) { Text($0).lineLimit(1) } }
-                    .font(.manrope(14, .semibold)).minimumScaleFactor(0.8)
-                    .frame(maxWidth: 150, alignment: .trailing)
+            HStack(spacing: 12) {
+                CardCountdown(range: range, color: colors.accent)
+                if !started && !card.before.isEmpty { side(150) { ForEach(card.before, id: \.self) { Text($0).fontWeight(.semibold) } } }
             }
             CardBar(range: range, color: colors.accent)
         }
