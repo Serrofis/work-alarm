@@ -9,7 +9,7 @@ enum ListCards {
 
     private static func state(_ snapshot: Snapshot, dueOnly: Bool) -> ListCardAttributes.ContentState {
         let tasks = snapshot.cardTasks(dueOnly: dueOnly, now: .now, .current)
-        return .init(items: tasks.prefix(ListCardAttributes.rows).map { .init(id: $0.id, title: $0.title) }, left: tasks.count, theme: snapshot.theme)
+        return .init(items: tasks.prefix(ListCardAttributes.rows).map { .init(id: $0.id, title: $0.title) }, left: tasks.count)
     }
 
     /// Today's and late tasks, or all of them when nothing is due.

@@ -32,10 +32,9 @@ final class Timers: ObservableObject {
 
     func start(_ name: String, seconds: TimeInterval) async throws {
         guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw HubError.alarmAccess }
-        let theme = Store.shared.settings.theme
         let title: LocalizedStringResource = "\(name)"
         let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: AlarmSetter.alert(title), countdown: .init(title: title)),
-                                         metadata: TimerMetadata(name: name, theme: theme), tintColor: (theme ?? .forest).palette.accentDeep)
+                                         metadata: TimerMetadata(name: name), tintColor: (Store.shared.settings.theme ?? .forest).palette.accentDeep)
         await LiveCards.makeRoom()
         let id = AlarmSetter.timerID()
         _ = try await AlarmManager.shared.schedule(id: id, configuration: .timer(duration: seconds, attributes: attributes))

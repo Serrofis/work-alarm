@@ -5,17 +5,13 @@ import WidgetKit
 
 nonisolated struct TimerMetadata: AlarmMetadata {
     var name: String
-    var theme: Theme?
 }
 
 /// The card of a running timer. iOS adds and removes it, together with the timer.
 struct TimerCard: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<TimerMetadata>.self) { context in
-            let palette = (context.attributes.metadata?.theme ?? .forest).palette
-            TimerCardView(name: context.attributes.metadata?.name ?? "Timer", id: context.state.alarmID, countdown: context.state.countdown, palette: palette)
-                .activityBackgroundTint(palette.background)
-                .activitySystemActionForegroundColor(palette.text)
+            TimerCardView(name: context.attributes.metadata?.name ?? "Timer", id: context.state.alarmID, countdown: context.state.countdown)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Text(context.attributes.metadata?.name ?? "Timer").lineLimit(1) }
@@ -47,42 +43,44 @@ struct TimerCardView: View {
     var name: String
     var id: UUID
     var countdown: AlarmPresentationState.Mode.Countdown?
-    var palette: Palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(name).lineLimit(1)
-                Spacer(minLength: 12)
-                if let countdown { Text("Rings at \(countdown.fireDate.clock)").fixedSize() }
-            }
-            .font(.manrope(14)).foregroundStyle(palette.muted)
-            HStack(spacing: 8) {
-                if let countdown {
-                    Text(timerInterval: countdown.range, countsDown: true)
-                        .font(.manrope(34, .bold)).monospacedDigit().foregroundStyle(palette.accent)
-                        .frame(maxWidth: 150, alignment: .leading)
-                    Spacer(minLength: 0)
-                    Button(intent: AddFiveMinutes(id: id, name: name, rings: countdown.fireDate)) { pill("+5 min", palette.text, palette.track) }
-                } else {
-                    Text("Time's up").font(.manrope(28, .bold)).foregroundStyle(palette.accent)
-                    Spacer(minLength: 0)
+        let colors = CardColors.timer
+        HStack(spacing: 13) {
+            CardIconView(icon: .timer(name), size: 36)
+                .foregroundStyle(colors.accent)
+                .frame(width: 72, height: 72)
+                .overlay {
+                    if let countdown {
+                        ProgressView(timerInterval: countdown.range, countsDown: true, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                            .progressViewStyle(.circular).tint(colors.accent)
+                    }
                 }
-                Button(intent: StopTimer(id: id)) { pill("Stop", palette.background, palette.accent) }
+            VStack(alignment: .leading, spacing: 0) {
+                if let countdown {
+                    Text("\(name), rings \(countdown.fireDate.clock)").font(.manrope(14)).foregroundStyle(colors.muted)
+                    CardCountdown(range: countdown.range, color: colors.accent)
+                } else {
+                    Text(name).font(.manrope(14)).foregroundStyle(colors.muted)
+                    Text("Time's up").font(.manrope(26, .bold)).foregroundStyle(colors.accent)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 7) {
+                if let countdown {
+                    Button(intent: AddFiveMinutes(id: id, name: name, rings: countdown.fireDate)) { round(colors.track) { Text("+5").font(.manrope(15, .bold)) } }
+                        .accessibilityLabel("+5 min")
+                }
+                Button(intent: StopTimer(id: id)) { round(colors.accent) { Image(systemName: "stop.fill").foregroundStyle(.black) } }
+                    .accessibilityLabel("Stop")
             }
             .buttonStyle(.plain)
-            if let countdown {
-                ProgressView(timerInterval: countdown.range, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
-                    .progressViewStyle(.linear).tint(palette.accent)
-            }
         }
-        .foregroundStyle(palette.text)
-        .padding(.horizontal, 18).padding(.vertical, 14)
-        .background(palette.backdrop)
+        .card(colors)
     }
 
-    private func pill(_ text: String, _ color: Color, _ background: Color) -> some View {
-        Text(text).font(.manrope(14, .bold)).foregroundStyle(color).padding(.horizontal, 14).padding(.vertical, 9).background(background, in: .capsule).fixedSize()
+    private func round(_ color: Color, @ViewBuilder _ content: () -> some View) -> some View {
+        content().frame(width: 44, height: 44).background(color, in: .circle)
     }
 }
 

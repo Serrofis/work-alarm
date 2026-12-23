@@ -17,49 +17,88 @@ struct LiveCardView: View {
     var card: EventCard
     var started: Bool
 
-    private var palette: Palette { (card.theme ?? .forest).palette }
-    private var color: Color {
-        switch card.kind {
-        case .shift, .sleep: palette.accent
-        case .event: palette.event
-        case .shared: palette.heart
-        }
-    }
     private var range: ClosedRange<Date> { started ? card.start...max(card.end, card.start) : card.opens...max(card.start, card.opens) }
-    private var heading: String {
-        switch (card.kind, started) {
-        case (.shift, false): "Work starts in"
-        case (.shift, true): "Work ends in"
-        case (.sleep, true): "Alarm in"
-        case (_, false): card.title + " in"
-        case (_, true): card.title + ", ends in"
+
+    var body: some View {
+        switch card.kind {
+        case .shift: work(.work)
+        case .event: event(.event, .event)
+        case .shared: event(.shared, .heart)
+        case .sleep: sleep(.sleep)
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(heading).lineLimit(1)
-                Spacer(minLength: 12)
-                Text(card.start.clock + (card.end > card.start ? "–" + card.end.clock : "")).fixedSize()
-            }
-            .font(.manrope(14)).foregroundStyle(palette.muted)
-            HStack(alignment: .center) {
-                Text(timerInterval: range, countsDown: true)
-                    .font(.manrope(34, .bold)).monospacedDigit().foregroundStyle(color)
-                    .frame(maxWidth: 160, alignment: .leading)
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 1) {
-                    ForEach(started ? card.after.map { ["Then", $0] } ?? [] : card.before, id: \.self) { Text($0).lineLimit(1) }
+    private func icon(_ icon: CardIcon, _ colors: CardColors, _ size: CGFloat) -> some View {
+        CardIconView(icon: icon, size: size).foregroundStyle(colors.accent)
+    }
+
+    /// The way through the shift, with a time at both ends.
+    private func work(_ colors: CardColors) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 13) {
+                icon(.work, colors, 50)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(started ? "Work ends in" : "Work starts in").font(.manrope(14)).foregroundStyle(colors.muted)
+                    CardCountdown(range: range, color: colors.accent)
                 }
-                .font(.manrope(14, .semibold)).minimumScaleFactor(0.8)
+                .layoutPriority(1)
+                VStack(alignment: .trailing, spacing: 1) {
+                    if started {
+                        if let after = card.after { Text(after).font(.manrope(14, .bold)) }
+                        if let time = card.afterTime { Text("at " + time).foregroundStyle(colors.muted) }
+                    } else {
+                        ForEach(card.before, id: \.self) { Text($0) }
+                    }
+                }
+                .font(.manrope(14)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: 104, alignment: .trailing)
             }
-            ProgressView(timerInterval: range, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
-                .progressViewStyle(.linear).tint(color)
+            HStack(spacing: 9) {
+                Text(range.lowerBound.clock)
+                CardBar(range: range, color: colors.accent)
+                Text(range.upperBound.clock)
+            }
+            .font(.manrope(14, .bold))
         }
-        .foregroundStyle(palette.text)
-        .padding(.horizontal, 18).padding(.vertical, 14)
-        .background(palette.backdrop)
+        .card(colors)
+    }
+
+    private func event(_ colors: CardColors, _ symbol: CardIcon) -> some View {
+        let times = card.start.clock + (card.end > card.start ? "–" + card.end.clock : "")
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(card.title).font(.manrope(17, .bold))
+                    Text(times + (started ? ", ends in" : ", starts in")).font(.manrope(14)).foregroundStyle(colors.muted)
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(card.title), \(times), \(started ? "ends in" : "starts in")")
+                Spacer(minLength: 0)
+                icon(symbol, colors, 44)
+            }
+            HStack(alignment: .lastTextBaseline, spacing: 12) {
+                CardCountdown(range: range, color: colors.accent).layoutPriority(1)
+                VStack(alignment: .trailing, spacing: 0) { ForEach(started ? [] : card.before, id: \.self) { Text($0).lineLimit(1) } }
+                    .font(.manrope(14, .semibold)).minimumScaleFactor(0.8)
+                    .frame(maxWidth: 150, alignment: .trailing)
+            }
+            CardBar(range: range, color: colors.accent)
+        }
+        .card(colors, vertical: 12)
+    }
+
+    private func sleep(_ colors: CardColors) -> some View {
+        HStack(spacing: 14) {
+            icon(.moon, colors, 66)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(started ? "Alarm in" : "Time to sleep in").font(.manrope(14)).foregroundStyle(colors.muted)
+                CardCountdown(range: range, color: colors.accent)
+                Text(started ? "It rings at \(card.end.clock)" : "\((card.end.timeIntervalSince(card.start) / 3600).formatted()) h until the alarm at \(card.end.clock)")
+                    .font(.manrope(14, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .card(colors)
     }
 }
 
@@ -77,8 +116,6 @@ struct LiveCard: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LiveCardAttributes.self) { context in
             LiveCardView(card: context.state, started: context.isStale)
-                .activityBackgroundTint((context.state.theme ?? .forest).palette.background)
-                .activitySystemActionForegroundColor((context.state.theme ?? .forest).palette.text)
         } dynamicIsland: { context in
             let card = context.state, end = context.isStale ? card.end : card.start
             return DynamicIsland {

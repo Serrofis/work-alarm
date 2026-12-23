@@ -164,7 +164,7 @@ check(front.fresh(at: noon.addingTimeInterval(13 * 3600), athens).sleep == nil, 
 
 // Live cards, at the same noon.
 func cards(_ events: [CalendarEvent], _ shifts: [Shift] = [], hides: Bool = false, off: Set<Date> = [], skipped: Set<Date> = [], rain: Date? = nil, sleep: Double? = nil, at now: Date = noon) -> [EventCard] {
-    CardPlanner.plan(events: events, shifts: shifts, leads: [30, 20, 10], skipped: skipped, alarmsOff: off, sleepHours: sleep, hidesNames: hides, rainFrom: rain, theme: nil, now: now, athens)
+    CardPlanner.plan(events: events, shifts: shifts, leads: [30, 20, 10], skipped: skipped, alarmsOff: off, sleepHours: sleep, hidesNames: hides, rainFrom: rain, now: now, athens)
 }
 let work = Shift(start: clock(23, 7), end: clock(23, 15, 30))
 var supper = item("Supper", clock(23, 18), clock(23, 20))
@@ -173,9 +173,9 @@ let rota = item("EM Shift", work.start, work.end, notes: "From EM Shifts sheet")
 let two = cards([supper, rota, item("Holiday", clock(23, 0), clock(24, 0), allDay: true)], [work])
 check(two.map(\.title) == ["Work", "Supper"], "work and timed events get cards, all-day events don't")
 check(two[0].opens == clock(23, 6, 30) && two[1].opens == clock(23, 17), "work's card comes with the first alarm, others an hour before")
-check(two[0].after == "Supper at 18:00" && two[0].before == ["Last alarm 06:50"] && two[1].before == ["Home"], "what the cards say")
+check(two[0].after == "Supper" && two[0].afterTime == "18:00" && two[0].before == ["Last alarm 06:50"] && two[1].before == ["Home"], "what the cards say")
 let secret = cards([supper], [work], hides: true)
-check(secret.map(\.title) == ["Work", "Event"] && secret[0].after == "Event at 18:00" && secret[1].before == [], "hidden names and places are left out of the cards")
+check(secret.map(\.title) == ["Work", "Event"] && secret[0].after == "Event" && secret[1].before == [], "hidden names and places are left out of the cards")
 check(cards([], [work], skipped: [work.start]).isEmpty && cards([], [work], off: [clock(23, 6, 30)])[0].opens == clock(23, 6, 40), "work's card follows its alarms")
 check(cards([item("my shift", clock(23, 7), clock(23, 15)), rota], [work]).map(\.kind) == [.shift], "a shift on two calendars gets one card")
 check(cards((0..<9).map { item("\($0)", clock(22, 13 + $0), clock(22, 14 + $0)) }).map(\.title) == ["0", "1", "2", "3"], "only the next four")
@@ -185,18 +185,37 @@ check(cards([item("walk", clock(22, 13), clock(22, 18))], rain: clock(22, 17))[0
 
 let bed = cards([], [work], sleep: 8)
 check(bed.map(\.kind) == [.sleep, .shift] && bed[0].opens == clock(22, 21, 30) && bed[0].start == clock(22, 22, 30) && bed[0].end == clock(23, 6, 30), "wind down comes an hour before bedtime")
-check(bed[0].before == ["First alarm 06:30", "8 h of sleep"], "and says why")
 let late = Shift(start: clock(23, 17), end: clock(24, 1)), evening = Shift(start: clock(22, 14), end: clock(22, 22, 30))
 check(cards([], [late], sleep: 8).map(\.kind) == [.shift] && !cards([], [evening, work], sleep: 8).contains { $0.kind == .sleep }, "not for late shifts, nor during one")
 board.tasks = [task("Late", "2026-12-20"), task("Today", "2026-12-22"), task("Later", "2026-12-24"), task("Someday", "")]
 check(board.cardTasks(dueOnly: true, now: noon, athens).map(\.title) == ["Late", "Today"] && board.cardTasks(dueOnly: false, now: noon, athens).count == 4, "tasks for the card")
 
-var basket = ShoppingList(items: (1...5).map { .init(id: "\($0)", title: "Item \($0)", done: false) })
+var basket = ShoppingList(items: (1...5).map { .init(title: "\($0)") })
 check(basket.rows(after: [], ticked: nil, limit: 3).map(\.id) == ["1", "2", "3"], "the shopping card starts at the top")
 basket.items[1].done = true
 check(basket.rows(after: ["1", "2", "3"], ticked: "2", limit: 3).map(\.id) == ["1", "2", "3"] && basket.left == 4, "what was just ticked stays, to untick")
 basket.items[0].done = true
 check(basket.rows(after: ["1", "2", "3"], ticked: "1", limit: 3).map(\.id) == ["1", "3", "4"], "the next tick makes room")
+let known = ShoppingCategory.all.flatMap(\.items)
+check(Set(known).count == known.count, "nothing is in two categories")
+var tapped = ShoppingList()
+tapped.pick("Milk")
+tapped.pick("Eggs")
+tapped.pick("Eggs")
+check(tapped.items == [.init(title: "Milk")], "a second tap takes it off again")
+tapped.tick("Milk")
+tapped.pick("Milk")
+check(tapped.left == 1, "tapping something ticked asks for it anew")
+tapped.add("  dog   food ")
+tapped.add("MILK")
+tapped.add(" ")
+check(tapped.items.map(\.title) == ["Milk", "Dog food"] && tapped.own == ["Dog food"], "typed things are tidied and kept once")
+tapped.tick("Milk")
+tapped.clearTicked()
+check(tapped.items.map(\.title) == ["Dog food"], "ticked things can be cleared")
+tapped.forget("Dog food")
+check(tapped == ShoppingList(), "own things can be forgotten")
+check([CardIcon.timer("Laundry"), .timer("Oven"), .timer("Nap"), .timer("Meeting")] == [.washer, .flame, .moon, .stopwatch], "timers get a fitting icon")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

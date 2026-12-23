@@ -64,7 +64,6 @@ struct DayView: View {
             }
 
             TaskList(sheet: $sheet, showDone: $showDone).padding(.top, 22)
-            ShoppingRow().padding(.top, 22)
         }
         .buttonStyle(.plain)
     }

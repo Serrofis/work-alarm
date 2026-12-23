@@ -14,9 +14,9 @@ struct EventCard: Codable, Hashable, Identifiable {
     var opens: Date
     /// The place or the last alarm, and the weather.
     var before: [String] = []
-    /// What comes after work.
+    /// What comes after work, and when.
     var after: String?
-    var theme: Theme?
+    var afterTime: String?
 }
 
 enum CardPlanner {
@@ -29,7 +29,7 @@ enum CardPlanner {
     /// appears, so the one for work waits for the first alarm, and a shift without alarms gets none.
     /// Wind down comes an hour before bedtime, when an alarm rings the next morning.
     static func plan(events: [CalendarEvent], shifts: [Shift], leads: [Int], skipped: Set<Date>, alarmsOff: Set<Date>,
-                     sleepHours: Double?, hidesNames: Bool, rainFrom: Date?, theme: Theme?, now: Date, _ calendar: Calendar) -> [EventCard] {
+                     sleepHours: Double?, hidesNames: Bool, rainFrom: Date?, now: Date, _ calendar: Calendar) -> [EventCard] {
         let time = DateFormatter()
         time.locale = Locale(identifier: "en_GB")
         time.timeZone = calendar.timeZone
@@ -47,7 +47,7 @@ enum CardPlanner {
         var cards = timed.map { event in
             EventCard(id: event.id, kind: event.isShared ? .shared : .event, title: name(event), start: event.start, end: max(event.end, event.start),
                       opens: event.start.addingTimeInterval(-3600),
-                      before: (hidesNames || event.location.isEmpty ? [] : [event.location]) + rain(event.end), theme: theme)
+                      before: (hidesNames || event.location.isEmpty ? [] : [event.location]) + rain(event.end))
         }
         for shift in shifts {
             let alarms = AlarmPlanner.alarms(for: [shift], leads: leads, skipping: skipped, off: alarmsOff, now: .distantPast)
@@ -55,14 +55,13 @@ enum CardPlanner {
             let next = timed.filter { $0.start >= shift.end && calendar.isDate($0.start, inSameDayAs: shift.end) }.min { $0.start < $1.start }
             cards.append(EventCard(id: "shift/\(Int(shift.start.timeIntervalSince1970))", kind: .shift, title: "Work", start: shift.start, end: shift.end, opens: first.fireDate,
                                    before: ["Last alarm " + time.string(from: last.fireDate)] + rain(shift.end),
-                                   after: next.map { name($0) + " at " + time.string(from: $0.start) }, theme: theme))
+                                   after: next.map(name), afterTime: next.map { time.string(from: $0.start) }))
 
             guard let sleepHours else { continue }
             let bedtime = first.fireDate.addingTimeInterval(-sleepHours * 3600)
             // Not for later shifts, nor when the shift before runs into the evening.
             guard calendar.component(.hour, from: first.fireDate) < 12, !shifts.contains(where: { $0.end > bedtime.addingTimeInterval(-3600) && $0.start < first.fireDate }) else { continue }
-            cards.append(EventCard(id: "sleep/\(Int(shift.start.timeIntervalSince1970))", kind: .sleep, title: "Sleep", start: bedtime, end: first.fireDate, opens: bedtime.addingTimeInterval(-3600),
-                                   before: ["First alarm " + time.string(from: first.fireDate), String(format: "%g h of sleep", sleepHours)], theme: theme))
+            cards.append(EventCard(id: "sleep/\(Int(shift.start.timeIntervalSince1970))", kind: .sleep, title: "Sleep", start: bedtime, end: first.fireDate, opens: bedtime.addingTimeInterval(-3600)))
         }
         return Array(cards.filter { $0.end > now && $0.opens.addingTimeInterval(longest) > now }.sorted { ($0.opens, $0.id) < ($1.opens, $1.id) }.prefix(limit))
     }

@@ -100,7 +100,6 @@ final class Store: ObservableObject {
     func sync() async {
         guard !demo else { return }
         await queue { await self.fetchAll() }
-        await Shopping.shared.load()
     }
 
     /// Makes sure a month is loaded before it is shown.
@@ -169,7 +168,7 @@ final class Store: ObservableObject {
         return CardPlanner.plan(events: snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, shifts: snapshot.shifts,
                                 leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff,
                                 sleepHours: settings.sleepHours == 0 ? nil : settings.sleepHours ?? 8, hidesNames: settings.hidesNames ?? false,
-                                rainFrom: rain, theme: settings.theme, now: .now, calendar)
+                                rainFrom: rain, now: .now, calendar)
     }
 
     private func setAlarmsAndReminders(_ problems: inout [String]) async {
@@ -191,6 +190,7 @@ final class Store: ObservableObject {
         snapshot.hidesNames = settings.hidesNames
         if let problem = await LiveCards.apply(cards) { problems.append(problem) }
         await ListCards.refresh(snapshot)
+        await Shopping.shared.updateCard()
         SnapshotStore.save(snapshot)
         if let widgetAccess, SnapshotStore.sharedFolder == nil { _ = Keychain.save(widgetAccess, .widgetKey) }
         WidgetCenter.shared.reloadAllTimelines()

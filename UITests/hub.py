@@ -39,7 +39,6 @@ ANSWERS = {
         "steps": 6240, "sleep": {"asleep": 401, "start": at(0, -0.7), "end": at(0, 6.4)}, "box": {"ok": True, "down": 0}, "power": {"today": 0.41, "currency": "EUR"}, "unreadMail": None,
         "news": [{"id": str(n), "title": f"Headline {n}, long enough that it has to be cut at the end of the line", "site": "A site", "url": "https://example.com/?a=1&b=2", "at": at(0, -n)} for n in range(6)],
     },
-    "/api/cal/groceries": {"items": [{"id": str(n), "title": f"Grocery {n}", "done": False} for n in range(8)], "shop": "A shop"},
     "/api/cal/daysoff": {"both": [at(3)[:10], at(4)[:10]]},
 }
 for id, events in EVENTS.items():
@@ -77,11 +76,11 @@ class Hub(BaseHTTPRequestHandler):
         self.do_POST()
 
     def do_POST(self):
-        """Ticking a task or a grocery."""
+        """Ticking a task."""
         length = int(self.headers.get("Content-Length", 0))
         change = json.loads(self.rfile.read(length))
         id = urlsplit(self.path).path.rsplit("/", 1)[1]
-        for item in ANSWERS["/api/cal/groceries" if "groceries" in self.path else "/api/cal/tasks"]["items"]:
+        for item in ANSWERS["/api/cal/tasks"]["items"]:
             if item["id"] == id:
                 item["done"] = change["done"]
         self.send_response(200)

@@ -50,10 +50,6 @@ struct LockGallery: View {
 
     var body: some View {
         let now = Date.now
-        let card = EventCard(id: "1", kind: .shared, title: "Dinner with a rather long name", start: now.addingTimeInterval(2530), end: now.addingTimeInterval(9730),
-                             opens: now.addingTimeInterval(-1070), before: ["Home", "Rain from 17:00"], theme: .plum)
-        let work = EventCard(id: "2", kind: .shift, title: "Work", start: now.addingTimeInterval(-19_080), end: now.addingTimeInterval(11_520),
-                             opens: now.addingTimeInterval(-20_880), before: ["Last alarm 06:50"], after: "Dinner at 18:00", theme: .deepSea)
         VStack(spacing: 18) {
             Text(LockLine.text(snapshot, now: now)).font(.headline)
             HStack(spacing: 12) { ForEach([LockCircle.work, .tasks, .slept, .steps], id: \.self, content: circle) }
@@ -62,18 +58,6 @@ struct LockGallery: View {
                 LockWeekView(now: now, snapshot: snapshot).frame(width: 150, height: 66)
                 LockNextView(now: now, snapshot: snapshot).frame(width: 150, height: 66)
             }
-            Group {
-                LiveCardView(card: card, started: false)
-                LiveCardView(card: work, started: true)
-            }
-            .clipShape(.rect(cornerRadius: 24))
-            .frame(width: 343)
-            Group {
-                TimerCardView(name: "Laundry", id: UUID(), countdown: .init(totalCountdownDuration: 3600, previouslyElapsedDuration: 0, startDate: now.addingTimeInterval(-1300), fireDate: now.addingTimeInterval(2300)), palette: .champagne)
-                ListCardView(title: "Due today", state: .init(items: [.init(id: "1", title: "Call the bank"), .init(id: "2", title: "Renew passport"), .init(id: "3", title: "Water the plants")], left: 5, theme: .oxblood)) { ToggleTask(taskID: $0) }
-            }
-            .clipShape(.rect(cornerRadius: 24))
-            .frame(width: 343)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: 0x31485A))
@@ -81,6 +65,34 @@ struct LockGallery: View {
 
     private func circle(_ show: LockCircle) -> some View {
         LockCircleView(show: show, now: .now, snapshot: snapshot).frame(width: 66, height: 66)
+    }
+}
+
+/// Every live card, as wide as on the iPhone 12 mini.
+struct CardGallery: View {
+    var body: some View {
+        let now = Date.now
+        func card(_ kind: EventCard.Kind, _ title: String, _ start: Double, _ end: Double, _ opens: Double, _ before: [String] = []) -> EventCard {
+            EventCard(id: title, kind: kind, title: title, start: now.addingTimeInterval(start), end: now.addingTimeInterval(end), opens: now.addingTimeInterval(opens),
+                      before: before, after: "Dinner", afterTime: "18:00")
+        }
+        return VStack(spacing: 7) {
+            Group {
+                LiveCardView(card: card(.shift, "Work", -19_080, 11_520, -20_880), started: true)
+                LiveCardView(card: card(.event, "Dentist", 2530, 5230, -1070, ["Kifisias 12"]), started: false)
+                LiveCardView(card: card(.shared, "Dinner with a rather long name", 3130, 9130, -470, ["Home", "Rain from 19:00"]), started: false)
+                LiveCardView(card: card(.sleep, "Sleep", 2760, 31_560, -840), started: false)
+                TimerCardView(name: "Laundry", id: UUID(), countdown: .init(totalCountdownDuration: 3600, previouslyElapsedDuration: 0, startDate: now.addingTimeInterval(-1300), fireDate: now.addingTimeInterval(2300)))
+                TasksCardView(state: .init(items: [.init(id: "1", title: "Pay the rent", done: true), .init(id: "2", title: "Call the bank"), .init(id: "3", title: "Renew passport")], left: 2), dueOnly: true)
+                ShoppingCardView(state: .init(items: ["Milk", "Eggs", "Tomatoes", "Bread", "Coffee", "Frozen vegetables"].map { .init(id: $0, title: $0, done: $0 == "Milk") }, left: 5))
+            }
+            .clipShape(.rect(cornerRadius: 24))
+            .frame(width: 347)
+        }
+        .fixedSize()
+        .scaleEffect(0.86)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0x31485A))
     }
 }
 

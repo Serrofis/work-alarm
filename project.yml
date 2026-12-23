@@ -5,8 +5,8 @@ options:
     iOS: "26.0"
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "2.4"
-  CURRENT_PROJECT_VERSION: "7"
+  MARKETING_VERSION: "2.5"
+  CURRENT_PROJECT_VERSION: "8"
   TARGETED_DEVICE_FAMILY: "1"
   CODE_SIGN_ENTITLEMENTS: Shared.entitlements
 targets:
@@ -28,7 +28,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UIAppFonts: &fonts [Manrope-Regular.ttf, Manrope-Medium.ttf, Manrope-SemiBold.ttf, Manrope-Bold.ttf]
+        UIAppFonts: &fonts [Manrope-Regular.ttf, Manrope-Medium.ttf, Manrope-SemiBold.ttf, Manrope-Bold.ttf, CardIcons.ttf]
         NSAlarmKitUsageDescription: Sets alarms before each shift.
         NSSupportsLiveActivities: true
         CFBundleURLTypes:

@@ -56,23 +56,23 @@ final class ConnectTests: XCTestCase {
         sleep(3)
         wake()
         openPile()
-        shows("Card event in", within: 10, "lock")
+        shows("Card event", within: 10, "lock")
         sleep(75)
         wake()
         openPile()
         // iOS redraws the card some time after the event starts. The screen goes dark in between.
         let from = Date()
-        let turned = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event, ends in'")).firstMatch
+        let turned = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Card event' AND label CONTAINS 'ends in'")).firstMatch
         while !turned.waitForExistence(timeout: 25), Date().timeIntervalSince(from) < 180 {
             wake()
             openPile()
         }
         print("TIMING turned after \(Date().timeIntervalSince(from)) s")
-        shows("Card event, ends in", within: 5, "lock-started")
+        shows("ends in", within: 5, "lock-started")
         sleep(20)
         wake()
         openPile()
-        shows("Later event in", within: 40, "lock-later")
+        shows("Later event", within: 40, "lock-later")
 
         // The work alarm rings, and stopping it works.
         shows("Work in 10 minutes", within: 330, "alarm")
@@ -100,7 +100,7 @@ final class ConnectTests: XCTestCase {
         for _ in 0..<4 {
             XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
             sleep(3)
-            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS ' left' OR label CONTAINS 'Rings at'")).firstMatch.exists { return }
+            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' in' OR label CONTAINS ' left' OR label CONTAINS ', rings '")).firstMatch.exists { return }
         }
     }
 
@@ -158,17 +158,18 @@ final class ConnectTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         tapWhenFound(app.buttons["Take off the Lock Screen"].firstMatch)
 
-        // Shopping: the list opens and ticks, here and on the Lock Screen.
-        tapWhenFound(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shopping'")).firstMatch)
-        XCTAssertTrue(app.buttons["Grocery 0"].waitForExistence(timeout: 10), "No shopping list")
-        app.buttons["Grocery 0"].tap()
-        app.navigationBars.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["7 to get"].waitForExistence(timeout: 10), "The grocery wasn't ticked")
-        tapWhenFound(app.buttons.matching(identifier: "Show on the Lock Screen").element(boundBy: 1))
-        tickOnLockScreen("Tick Grocery", "lock-shopping")
+        // Shopping: tapped together in its own tab, and ticked on the Lock Screen.
+        app.tabBars.buttons["Shopping"].tap()
+        for item in ["Tomatoes", "Bananas", "Milk"] { tapWhenFound(app.buttons["Add " + item].firstMatch) }
+        for _ in 0..<4 { app.swipeDown() }
+        XCTAssertTrue(app.staticTexts["3 left"].waitForExistence(timeout: 5), "Not on the list: \(app.debugDescription)")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-shopping-app.png"))
+        pin.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Take off the Lock Screen"].firstMatch.waitForExistence(timeout: 10), "The list wasn't pinned")
+        tickOnLockScreen("Tick Tomatoes", "lock-shopping")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        XCTAssertTrue(app.staticTexts["6 to get"].waitForExistence(timeout: 10), "The app doesn't know about the tick")
+        XCTAssertTrue(app.buttons["Untick Tomatoes"].waitForExistence(timeout: 10), "The app doesn't know about the tick")
     }
 
     @MainActor

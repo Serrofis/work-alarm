@@ -66,6 +66,9 @@ jobs:
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab lock
           sleep 5
           xcrun simctl io "$device" screenshot shots/lock-gallery.png
+          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab cards
+          sleep 4
+          xcrun simctl io "$device" screenshot shots/cards.png
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm
           sleep 8
           xcrun simctl io "$device" screenshot shots/connected.png
@@ -83,7 +86,7 @@ jobs:
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -theme champagne -offset 1
           sleep 6
           xcrun simctl io "$device" screenshot shots/day-champagne.png
-          for tab in week month alarms widgets widgets2 day; do
+          for tab in week month alarms shopping widgets widgets2 day; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab $tab -offset 1
             sleep 6
             xcrun simctl io "$device" screenshot shots/$tab.png

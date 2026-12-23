@@ -151,8 +151,6 @@ extension Connection {
     var calendars: URLRequest { request("GET", ["users", "me", "calendarList"]) }
     var tasks: URLRequest { request("GET", ["tasks"]) }
     var front: URLRequest { request("GET", ["front"]) }
-    var groceries: URLRequest { request("GET", ["groceries"]) }
-    func tickGrocery(_ id: String, done: Bool) -> URLRequest { request("POST", ["groceries", id], body: ["done": done]) }
 
     func events(_ calendarID: String, from: Date, to: Date, page: String? = nil) -> URLRequest {
         let format = ISO8601DateFormatter()

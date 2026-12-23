@@ -9,7 +9,6 @@ struct ListCardAttributes: ActivityAttributes {
         /// Only the first few, because the card has no room for more.
         var items: [Item]
         var left: Int
-        var theme: Theme?
     }
     struct Item: Codable, Hashable, Identifiable {
         var id: String
@@ -24,16 +23,17 @@ struct ListCardAttributes: ActivityAttributes {
     static let rows = 3
 }
 
-/// The shared shopping list. Its own type, so that it and the tasks can both be there.
+/// The shopping list. Its own type, so that it and the tasks can both be there.
 struct ShoppingCardAttributes: ActivityAttributes {
     typealias ContentState = ListCardAttributes.ContentState
-    var shop: String?
+
+    static let rows = 6
 }
 
 struct ListCard: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ListCardAttributes.self) { context in
-            ListCardView(title: context.attributes.title, state: context.state) { ToggleTask(taskID: $0) }
+            TasksCardView(state: context.state, dueOnly: context.attributes.dueOnly)
         } dynamicIsland: { context in
             island(context.attributes.title, "checklist", context.state)
         }
@@ -43,7 +43,7 @@ struct ListCard: Widget {
 struct ShoppingCard: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ShoppingCardAttributes.self) { context in
-            ListCardView(title: context.attributes.shop ?? "Shopping", state: context.state) { TickGrocery(id: $0) }
+            ShoppingCardView(state: context.state)
         } dynamicIsland: { context in
             island("Shopping", "cart", context.state)
         }
@@ -63,45 +63,78 @@ private func island(_ title: String, _ symbol: String, _ state: ListCardAttribut
     }
 }
 
-struct ListCardView<Tick: AppIntent>: View {
-    var title: String
+struct TasksCardView: View {
     var state: ListCardAttributes.ContentState
-    var tick: (String) -> Tick
+    var dueOnly: Bool
 
     var body: some View {
-        let palette = (state.theme ?? .forest).palette
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.manrope(16, .bold)).lineLimit(1)
-                Spacer()
-                Text(state.left == 0 ? "All done" : "\(state.left) left").font(.manrope(14)).foregroundStyle(palette.muted)
+        let colors = CardColors.tasks
+        HStack(spacing: 16) {
+            VStack(spacing: 5) {
+                CardIconView(icon: .tasks, size: 50).foregroundStyle(colors.accent)
+                Text(state.left == 0 ? "All done" : "\(state.left) \(dueOnly ? "due" : "left")").font(.manrope(14, .bold)).fixedSize()
             }
-            ForEach(state.items) { item in
-                Button(intent: tick(item.id)) {
-                    HStack(spacing: 10) {
-                        Image(systemName: item.done ? "checkmark.circle.fill" : "circle").foregroundStyle(palette.accent)
-                        Text(item.title).strikethrough(item.done).lineLimit(1)
-                        Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                ForEach(state.items) { item in
+                    if item.id != state.items.first?.id { colors.track.frame(height: 1) }
+                    Button(intent: ToggleTask(taskID: item.id)) {
+                        HStack(spacing: 9) {
+                            CardTick(done: item.done, color: colors.accent)
+                            Text(item.title).strikethrough(item.done).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .opacity(item.done ? 0.6 : 1)
+                        .frame(height: 34)
+                        .contentShape(.rect)
                     }
-                    .opacity(item.done ? 0.6 : 1)
-                    .frame(minHeight: 28)
-                    .contentShape(.rect)
+                    .accessibilityLabel((item.done ? "Untick " : "Tick ") + item.title)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel((item.done ? "Untick " : "Tick ") + item.title)
             }
+            .font(.manrope(16))
+            .buttonStyle(.plain)
         }
-        .font(.manrope(16))
-        .foregroundStyle(palette.text)
-        .padding(.horizontal, 18).padding(.vertical, 13)
-        .background(palette.backdrop)
-        .activityBackgroundTint(palette.background)
-        .activitySystemActionForegroundColor(palette.text)
+        .card(colors, vertical: 12)
     }
 }
 
-struct TickGrocery: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Tick a grocery"
+struct ShoppingCardView: View {
+    var state: ListCardAttributes.ContentState
+
+    var body: some View {
+        let colors = CardColors.shopping
+        VStack(spacing: 7) {
+            HStack(spacing: 10) {
+                CardIconView(icon: .cart, size: 28).foregroundStyle(colors.accent)
+                Text("Shopping").font(.manrope(17, .bold))
+                Spacer()
+                Text(state.left == 0 ? "All done" : "\(state.left) left").font(.manrope(14, .bold)).foregroundStyle(colors.accent)
+            }
+            LazyVGrid(columns: [GridItem(spacing: 6), GridItem()], spacing: 5) {
+                ForEach(state.items) { item in
+                    Button(intent: TickShopping(id: item.id)) {
+                        HStack(spacing: 7) {
+                            CardTick(done: item.done, color: colors.accent)
+                            Text(item.title).strikethrough(item.done).lineLimit(1).minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 30)
+                        .background(colors.track, in: .capsule)
+                        .opacity(item.done ? 0.6 : 1)
+                        .contentShape(.capsule)
+                    }
+                    .accessibilityLabel((item.done ? "Untick " : "Tick ") + item.title)
+                }
+            }
+            .font(.manrope(15, .semibold))
+            .buttonStyle(.plain)
+        }
+        .card(colors, vertical: 11)
+    }
+}
+
+struct TickShopping: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Tick something to buy"
     static let isDiscoverable = false
 
     @Parameter(title: "Item") var id: String

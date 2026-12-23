@@ -34,6 +34,7 @@ struct WorkAlarmApp: App {
         switch UserDefaults.standard.string(forKey: "tab") {
         case "widgets": WidgetGallery(page: 1)
         case "lock": LockGallery()
+        case "cards": CardGallery()
         case "widgets2": WidgetGallery(page: 2)
         case "front": WidgetSourceGallery(page: 3)
         case "widgetSource": WidgetSourceGallery()

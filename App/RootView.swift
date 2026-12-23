@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum AppTab: String { case day, week, month, alarms }
+enum AppTab: String { case day, week, month, alarms, shopping }
 
 /// What is open on top of the tabs.
 enum AppSheet: Identifiable {
@@ -53,6 +53,7 @@ struct RootView: View {
             Tab("Week", systemImage: "list.bullet", value: .week) { WeekView(day: $day, tab: $tab) }
             Tab("Month", systemImage: "calendar", value: .month) { MonthView(day: $day, sheet: $sheet) }
             Tab("Alarms", systemImage: "alarm", value: .alarms) { AlarmsView() }
+            Tab("Shopping", systemImage: "cart", value: .shopping) { ShoppingView() }
         }
         .tint(palette.accent)
         .foregroundStyle(palette.text)
