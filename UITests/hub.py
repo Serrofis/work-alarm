@@ -1,5 +1,6 @@
 """A stand-in for the hub with made-up data, as big as a busy real calendar."""
 import json
+import sys
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -19,6 +20,7 @@ def whole(id, day, days=1, **more):
     return {"id": id, "status": "confirmed", "start": {"date": at(day)[:10]}, "end": {"date": at(day + days)[:10]}, **more}
 
 
+STILL = "still" in sys.argv
 ROTA = {"summary": "EM Shift", "description": "From EM Shifts sheet"}
 work = [d for d in range(-30, 60) if d % 7 not in (3, 4)]
 personal = [timed(f"rota-{d}", d, 7, 8.5, **ROTA) for d in work]
@@ -101,11 +103,11 @@ def assistant(method, part, sent):
 
 
 def move_shift():
-    """Today's shift moves, so that its first alarm rings, and the live card appears by itself, 90 seconds after the app connects."""
+    """With the argument "still" there is no shift today and nothing rings. Otherwise today's shift moves, so that its first alarm rings, and the live card appears by itself, 90 seconds after the app connects."""
     now = datetime.now().astimezone()
     shift = {"start": (now + timedelta(minutes=31, seconds=30)).isoformat(), "end": (now + timedelta(hours=3)).isoformat()}
     feed = ANSWERS["/api/cal/shifts"]
-    feed["items"] = [shift] + [item for item in feed["items"] if item["start"] > at(1)]
+    feed["items"] = ([] if STILL else [shift]) + [item for item in feed["items"] if item["start"] > at(1)]
 
 
 def add_events():
@@ -124,7 +126,7 @@ class Hub(BaseHTTPRequestHandler):
         if not Hub.connected:
             Hub.connected = datetime.now()
             move_shift()
-        if not Hub.has_events and datetime.now() - Hub.connected > timedelta(seconds=110):
+        if not STILL and not Hub.has_events and datetime.now() - Hub.connected > timedelta(seconds=110):
             Hub.has_events = True
             add_events()
         path = unquote(urlsplit(self.path).path)

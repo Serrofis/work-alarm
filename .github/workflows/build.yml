@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Test the logic
@@ -31,18 +31,39 @@ jobs:
           codesign --force --sign - --entitlements Shared.entitlements Payload/WorkAlarm.app
           codesign -d --entitlements - Payload/WorkAlarm.app
           zip -qry WorkAlarm.ipa Payload
-      - name: Connect in the simulator
+      - uses: actions/upload-artifact@v4
+        with: {name: ipa, path: WorkAlarm.ipa, retention-days: 1}
+  test:
+    runs-on: macos-26
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: cards, tests: testConnectingShowsTheCalendar}
+          - {name: lists, tests: testHandStartedCards, hub: still}
+          - {name: assistant, tests: testTalking, hub: still}
+          - {name: sounds, tests: testRingtone testTimerRings, hub: still}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Start the simulator
         run: |
           # Optimised like the real app, with the test hooks left in.
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
           device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
           echo "device=$device" >> "$GITHUB_ENV"
-          python3 UITests/hub.py 2>hub.log &
           xcrun simctl bootstatus "$device" -b >/dev/null
+      - name: Test
+        run: |
+          python3 UITests/hub.py ${{ matrix.hub }} 2>hub.log &
           set -o pipefail
           xcodebuild test -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Release \
             -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
-            $(git log -1 --format=%s | grep -oE 'only-testing:[A-Za-z]+' | sed 's|:|:WorkAlarmUITests/ConnectTests/|; s|^|-|') \
+            $(for test in ${{ matrix.tests }}; do echo "-only-testing:WorkAlarmUITests/ConnectTests/$test"; done) \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' > test.log || failed=1
           grep -E "error:|TIMING|Test Case|TEST" test.log || true
           cut -d'"' -f2 hub.log | cut -d'?' -f1 | sort | uniq -c
@@ -54,15 +75,36 @@ jobs:
             tail -40 test.log
             exit 1
           fi
-      - name: Keep the pictures of a failed test
-        if: failure()
+      - name: Keep the pictures
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "failed-$GITHUB_RUN_NUMBER" /tmp/lock*.png /tmp/alarm.png --prerelease --target "$GITHUB_SHA" --title "Failed test $GITHUB_RUN_NUMBER" --notes "" || gh release create "failed-$GITHUB_RUN_NUMBER" /tmp/lock*.png --prerelease --target "$GITHUB_SHA" --title "Failed test $GITHUB_RUN_NUMBER" --notes ""
+        run: |
+          zip -qj "test-${{ matrix.name }}.zip" /tmp/lock*.png /tmp/alarm.png || true
+          gh release create "pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_SHA" --title "Test pictures $GITHUB_RUN_NUMBER" --notes "" 2>/dev/null || true
+          gh release upload "pictures-$GITHUB_RUN_NUMBER" "test-${{ matrix.name }}.zip" || true
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Start the simulator
+        run: |
+          # Optimised like the real app, with the test hooks left in.
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          echo "device=$device" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$device" -b >/dev/null
       - name: Take screenshots
         run: |
           mkdir shots
-          cp /tmp/lock*.png /tmp/alarm.png shots/ || true
+          xcodebuild build -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Release -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' > build.log || { grep error: build.log; exit 1; }
+          xcrun simctl install "$device" build-sim/Build/Products/Release-iphonesimulator/WorkAlarm.app
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab lock
           sleep 5
           xcrun simctl io "$device" screenshot shots/lock-gallery.png
@@ -82,18 +124,6 @@ jobs:
             sleep 5
             xcrun simctl io "$device" screenshot shots/assistant-$page.png
           done
-          ls -l "$(xcrun simctl get_app_container "$device" com.serrofis.workalarm data)/Documents" && afinfo "$(xcrun simctl get_app_container "$device" com.serrofis.workalarm data)"/Documents/*.m4a | grep -E "duration|format" || true
-          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm
-          sleep 8
-          xcrun simctl io "$device" screenshot shots/connected.png
-          xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab widgetSource
-          sleep 8
-          xcrun simctl io "$device" screenshot shots/source.png
-          for theme in forest plum; do
-            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -noGroup -tab front -theme $theme
-            sleep 4
-            xcrun simctl io "$device" screenshot shots/front-$theme.png
-          done
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -theme champagne -sheet settings
           sleep 6
           xcrun simctl io "$device" screenshot shots/settings.png
@@ -106,7 +136,16 @@ jobs:
             xcrun simctl io "$device" screenshot shots/$tab.png
           done
           zip -qj shots.zip shots/*.png
+      - uses: actions/upload-artifact@v4
+        with: {name: shots, path: shots.zip, retention-days: 1}
+  publish:
+    needs: [build, test, pictures]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {merge-multiple: true}
       - name: Publish as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: gh release create "build-$GITHUB_RUN_NUMBER" ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }} WorkAlarm.ipa shots.zip --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
