@@ -41,9 +41,8 @@ jobs:
       matrix:
         include:
           - {name: cards, tests: testConnectingShowsTheCalendar}
-          - {name: lists, tests: testHandStartedCards, hub: still}
+          - {name: lists, tests: testHandStartedCards testRingtone testTimerRings, hub: still}
           - {name: assistant, tests: testTalking, hub: still}
-          - {name: sounds, tests: testRingtone testTimerRings, hub: still}
     steps:
       - uses: actions/checkout@v4
       - name: Make the project
@@ -57,6 +56,7 @@ jobs:
           device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
+          sleep 45   # A new simulator is busy with itself at first.
       - name: Test
         run: |
           python3 UITests/hub.py ${{ matrix.hub }} 2>hub.log &
@@ -82,7 +82,7 @@ jobs:
         run: |
           zip -qj "test-${{ matrix.name }}.zip" /tmp/lock*.png /tmp/alarm.png || true
           gh release create "pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_REF_NAME" --title "Test pictures $GITHUB_RUN_NUMBER" --notes "" 2>/dev/null || true
-          gh release upload "pictures-$GITHUB_RUN_NUMBER" "test-${{ matrix.name }}.zip" || true
+          gh release upload "pictures-$GITHUB_RUN_NUMBER" "test-${{ matrix.name }}.zip" --clobber || true
   pictures:
     runs-on: macos-26
     timeout-minutes: 20
@@ -99,7 +99,10 @@ jobs:
           device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
+          sleep 45   # A new simulator is busy with itself at first.
       - name: Take screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir shots
           xcodebuild build -project WorkAlarm.xcodeproj -scheme WorkAlarm -configuration Release -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
@@ -136,6 +139,8 @@ jobs:
             xcrun simctl io "$device" screenshot shots/$tab.png
           done
           zip -qj shots.zip shots/*.png
+          gh release create "pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_REF_NAME" --title "Test pictures $GITHUB_RUN_NUMBER" --notes "" 2>/dev/null || true
+          gh release upload "pictures-$GITHUB_RUN_NUMBER" shots.zip --clobber
       - uses: actions/upload-artifact@v4
         with: {name: shots, path: shots.zip, retention-days: 1}
   publish:

@@ -102,7 +102,7 @@ struct BoardView: View {
     /// The others share what he leaves of the 160 points.
     private func withAssistant(_ spot: AssistantSpot, _ others: ArraySlice<Board.Part>, _ now: Date) -> some View {
         let count = CGFloat(others.count)
-        let his: CGFloat = spot.card.shownAnswer != nil ? 118 : others.count > 1 ? 76 : 94
+        let his: CGFloat = spot.card.shownAnswer != nil ? 118 : [94, 94, 76, 37][min(others.count, 3)]
         return VStack(spacing: Self.gap) {
             ForEach(others) { framed($0, now, (160 - his - Self.gap * count) / count) }
             AssistantBlock(spot: spot, height: his)

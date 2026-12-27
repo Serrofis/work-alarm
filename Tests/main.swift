@@ -280,7 +280,7 @@ func boardWith(_ card: AssistantCard) -> Board {
     let open = part("work", soon.addingTimeInterval(-10), soon, later)
     return Board(from: soon, events: [open], timers: [BoardTimer(id: oven.id, name: "Oven", started: soon, rings: later)], tasks: list, shopping: list, assistant: AssistantSpot(card: card.trimmed, style: .red))
 }
-check(boardWith(hisFeed.cards[0]).parts(at: soon).map(\.id) == ["work", oven.id.uuidString, "assistant"], "he stands below, with two others at most")
+check(boardWith(hisFeed.cards[0]).parts(at: soon).map(\.id) == ["work", oven.id.uuidString, "shopping", "assistant"], "he stands below, with three others at most")
 check(boardWith(hisFeed.cards[1]).parts(at: soon).map(\.id) == ["work", "assistant"], "his answer leaves room for one")
 check(!boardWith(hisFeed.cards[1]).parts(at: later).map(\.id).contains("assistant") && boardWith(hisFeed.cards[1]).nextChange(after: soon) == later, "and goes when it is over")
 

@@ -59,7 +59,8 @@ struct AssistantGallery: View {
         let laundry = BoardTimer(id: UUID(), name: "Laundry", started: now.addingTimeInterval(-1300), rings: now.addingTimeInterval(2300))
         let feeds = [AssistantFeed.demo, .answered].map { feed in var feed = feed; feed.style = style; return feed }
         let spots = feeds.map { AssistantSpot(card: $0.cards[0].trimmed, style: style) }
-        let boards = [Board(from: now, events: [work], assistant: spots[0]), Board(from: now, events: [work], assistant: spots[1]), Board(from: now, events: [work], timers: [laundry], assistant: spots[0])]
+        let boards = [Board(from: now, events: [work], assistant: spots[0]), Board(from: now, events: [work], assistant: spots[1]), Board(from: now, events: [work], timers: [laundry], assistant: spots[0]),
+                      Board(from: now, events: [work], timers: [laundry], shopping: BoardList(items: [.init(id: "Milk", title: "Milk"), .init(id: "Bread", title: "Bread")], left: 2), assistant: spots[0])]
         VStack(spacing: 14) {
             ForEach(boards, id: \.self) { BoardView(board: $0).clipShape(.rect(cornerRadius: 24)).frame(width: 347) }
             HStack(spacing: 14) {
@@ -75,7 +76,7 @@ struct AssistantGallery: View {
             }
         }
         .fixedSize()
-        .scaleEffect(0.55)
+        .scaleEffect(0.5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: 0x31485A))
     }

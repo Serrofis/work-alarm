@@ -15,6 +15,8 @@ struct AssistantBlock: View {
                 secret
             } else if let answer = card.shownAnswer {
                 self.answer(answer)
+            } else if height < 60 {
+                line
             } else if height < 90 {
                 narrow
             } else if spot.style == .red {
@@ -26,8 +28,8 @@ struct AssistantBlock: View {
         .foregroundStyle(look.text)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: height)
-        .background(look.gradient, in: .rect(cornerRadius: 20))
-        .clipShape(.rect(cornerRadius: 20))
+        .background(look.gradient, in: .rect(cornerRadius: min(20, height * 0.36)))
+        .clipShape(.rect(cornerRadius: min(20, height * 0.36)))
         .buttonStyle(.plain)
     }
 
@@ -90,6 +92,17 @@ struct AssistantBlock: View {
         .padding(.horizontal, 13)
     }
 
+    /// With three more.
+    private var line: some View {
+        HStack(spacing: 11) {
+            creature(2)
+            Text(headline).font(.manrope(14, .bold)).foregroundStyle(look.headline).lineLimit(1).minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 7) { round(27) }
+        }
+        .padding(.horizontal, 13)
+    }
+
     @ViewBuilder private func round(_ size: CGFloat) -> some View {
         Link(destination: AssistantLink.dictate) { circle("mic.fill", size, main: main == nil) }.accessibilityLabel("Talk")
         if let main { press(main) { circle($0 ? "arrow.uturn.backward" : main.symbol, size, main: true) } }
@@ -147,10 +160,10 @@ struct AssistantBlock: View {
     /// When the Lock Screen leaves out what things are called.
     private var secret: some View {
         HStack(spacing: 12) {
-            creature(height < 90 ? 3 : 4)
-            Text("He has something for you").font(.manrope(17, .bold)).foregroundStyle(look.headline).lineLimit(2)
+            creature(height < 60 ? 2 : height < 90 ? 3 : 4)
+            Text("He has something for you").font(.manrope(height < 60 ? 14 : 17, .bold)).foregroundStyle(look.headline).lineLimit(height < 60 ? 1 : 2)
             Spacer(minLength: 0)
-            Link(destination: AssistantLink.talk) { AssistantPill(label: "Open", look: look, main: true) }
+            Link(destination: AssistantLink.talk) { AssistantPill(label: "Open", look: look, main: true, height: height < 60 ? 27 : 34) }
         }
         .padding(.horizontal, 14)
     }

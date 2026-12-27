@@ -78,9 +78,19 @@ struct ListBlock<Tick: AppIntent>: View {
                 CardIconView(icon: icon, size: low ? 24 : 28).foregroundStyle(colors.accent)
                 Text("\(list.left)").font(.manrope(16, .bold)).foregroundStyle(colors.accent).accessibilityLabel(list.status)
             }
-            LazyVGrid(columns: [GridItem(spacing: 6), GridItem()], spacing: 5) {
-                ForEach(list.items.prefix(tall ? 4 : 2)) { ListChip(item: $0, colors: colors, height: low ? 27 : 30, tick: tick) }
+            // Rows by hand, because a lazy grid only takes the width of its words here.
+            VStack(spacing: 4) {
+                ForEach(0..<(tall ? 2 : 1), id: \.self) { row in
+                    let items = list.items.dropFirst(row * 2).prefix(2)
+                    if !items.isEmpty {
+                        HStack(spacing: 6) {
+                            ForEach(items) { ListChip(item: $0, colors: colors, height: low ? 27 : height > 70 ? 30 : 26, tick: tick).frame(maxWidth: .infinity) }
+                            if items.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                        }
+                    }
+                }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 }

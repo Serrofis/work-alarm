@@ -30,7 +30,7 @@ struct Board: Codable, Hashable {
     static let room = 4
 
     /// What to show: what is on now, then timers and lists, then what comes later. When there is too much,
-    /// a second event or timer goes before a list does. The assistant stands below, and leaves room for one or two others.
+    /// a second event or timer goes before a list does. The assistant stands below, and leaves room for three others, or one while he shows an answer.
     func parts(at now: Date) -> [Part] {
         let current = events.filter { $0.opens <= now && $0.end > now }.map(Part.event)
         let later = events.filter { $0.opens > now }.map(Part.event)
@@ -43,7 +43,7 @@ struct Board: Codable, Hashable {
         byWeight += timers.dropFirst()
         byWeight += later
         let spot = assistant(at: now)
-        let kept = Set(byWeight.prefix(spot.map { $0.card.shownAnswer == nil ? 2 : 1 } ?? Self.room))
+        let kept = Set(byWeight.prefix(spot.map { $0.card.shownAnswer == nil ? Self.room - 1 : 1 } ?? Self.room))
         return (current + timers + lists + later).filter(kept.contains) + (spot.map { [.assistant($0)] } ?? [])
     }
 

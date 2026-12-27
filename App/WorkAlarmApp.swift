@@ -23,7 +23,7 @@ struct WorkAlarmApp: App {
                 Task { await Store.shared.syncIfOld() }
                 #if DEBUG
                 let seconds = UserDefaults.standard.double(forKey: "timer")   // For the UI test.
-                if seconds > 0 && Timers.shared.running.isEmpty { Task { try? await Timers.shared.start("Test timer", seconds: seconds) } }
+                if seconds > 0 && !Timers.shared.running.contains(where: { $0.name == "Test timer" }) { Task { try? await Timers.shared.start("Test timer", seconds: seconds) } }
                 #endif
             case .background: Self.scheduleRefresh()
             default: break

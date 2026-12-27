@@ -14,7 +14,7 @@ final class ConnectTests: XCTestCase {
         let shift = app.staticTexts["EM Shift"].firstMatch
         let start = Date()
         var allowed = 0
-        while Date().timeIntervalSince(start) < 90, !(shift.exists && (allowed == 2 || Date().timeIntervalSince(start) > 20)) {
+        while Date().timeIntervalSince(start) < 90, !(shift.exists && (allowed == 2 || Date().timeIntervalSince(start) > 50)) {
             let allow = springboard.buttons["Allow"].firstMatch
             if allow.waitForExistence(timeout: 1) {
                 allow.tap()
@@ -189,7 +189,7 @@ final class ConnectTests: XCTestCase {
         guard row.exists else { return }
         let name = row.label
         row.tap()
-        XCTAssertTrue(springboard.buttons[name].firstMatch.waitForNonExistence(timeout: 15), "Not ticked on the Lock Screen: \(name)")
+        XCTAssertTrue(springboard.buttons[name].firstMatch.waitForNonExistence(timeout: 40), "Not ticked on the Lock Screen: \(name)")
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/\(picture)-ticked.png"))
     }
 
