@@ -68,10 +68,15 @@ ABOUT = {"tell": ["concerts", "films"], "never": ["football"], "quiet": True, "p
          "read": {"calendar": True, "weather": True, "sleep": True, "media": True, "box": True, "news": True, "notes": False, "mail": False}}
 
 
+def late():
+    """After the events have had the live card to themselves."""
+    return Hub.connected and datetime.now() - Hub.connected > timedelta(seconds=240)
+
+
 def assistant(method, part, sent):
     """Answers like the assistant on the box: (status, body)."""
     if (method, part) == ("GET", "feed"):
-        return 200, {"at": now_ms(), "looked": now_ms(), "face": "report", "style": ABOUT["style"], "cards": [CARD, OTHER], "used": {"today": 3, "max": 120}}
+        return 200, {"at": now_ms(), "looked": now_ms(), "face": "report", "style": ABOUT["style"], "cards": [CARD, OTHER] if STILL or late() else [], "used": {"today": 3, "max": 120}}
     if (method, part) == ("GET", "talk"):
         return 200, {"talk": TALK}
     if (method, part) == ("GET", "sent"):

@@ -63,7 +63,7 @@ final class ConnectTests: XCTestCase {
         print("TIMING still ringing: \(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Work in 30 minutes'")).firstMatch.exists)")
         wake()
         shows("Work starts in", within: 20, "lock")
-        sleep(15)
+        sleep(35)   // Until the hub has the new events.
 
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
@@ -82,6 +82,14 @@ final class ConnectTests: XCTestCase {
         while !turned.waitForExistence(timeout: 25), Date().timeIntervalSince(from) < 240 { wake() }
         print("TIMING turned after \(Date().timeIntervalSince(from)) s")
         shows("Card event ends in", within: 5, "lock-started")
+
+        // And him below the shift, once he has something.
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        app.scrollViews.firstMatch.swipeDown()
+        sleep(8)
+        wake()
+        for part in ["Work starts in", "Both free from 18:00"] { shows(part, within: 5, "lock-with-assistant") }
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }
@@ -113,7 +121,6 @@ final class ConnectTests: XCTestCase {
             for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
             element.tap()
         }
-        func lockButton(_ start: String) -> XCUIElement { springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
         // Without events, to begin with a card that has one thing on it.
         app.buttons["Calendars and settings"].tap()
@@ -166,12 +173,19 @@ final class ConnectTests: XCTestCase {
         XCTAssertFalse(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Show less'")).firstMatch.exists, "The cards are piled up")
     }
 
+    /// The card is there twice: also for the Dynamic Island, where it can't be tapped.
+    @MainActor
+    private func lockButton(_ start: String) -> XCUIElement {
+        let found = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start))
+        return (0..<min(found.count, 6)).map { found.element(boundBy: $0) }.first { $0.exists && $0.frame.minY > 200 } ?? found.firstMatch
+    }
+
     @MainActor
     private func tickOnLockScreen(_ start: String, _ picture: String) {
         wake()
         shows(start, within: 5, picture)
         lightUp()
-        let row = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        let row = lockButton(start)
         guard row.exists else { return }
         let name = row.label
         row.tap()
@@ -226,9 +240,9 @@ final class ConnectTests: XCTestCase {
         wake()
         shows("Both free from 18:00", within: 10, "lock-assistant")
         lightUp()
-        springboard.buttons["Find something"].firstMatch.tap()
+        lockButton("Find something").tap()
         shows("Perfect Days", within: 20, "lock-assistant-answer")
-        springboard.buttons["Add Perfect Days"].firstMatch.tap()
+        lockButton("Add Perfect Days").tap()
         XCTAssertTrue(springboard.buttons["Undo Perfect Days"].firstMatch.waitForExistence(timeout: 15), "The film wasn't added")
         shows("Laundry", within: 5, "lock-assistant-added")
         app.activate()
@@ -241,6 +255,8 @@ final class ConnectTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-timer", "40"]
         app.launch()
+        let allow = springboard.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
         let from = Date()
         XCTAssertTrue(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Test timer'")).firstMatch.waitForExistence(timeout: 100), "It didn't ring")
         print("TIMING the 40 s timer rang after \(Date().timeIntervalSince(from)) s")
@@ -282,7 +298,8 @@ final class ConnectTests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 20), "It wasn't made: \(app.debugDescription)")
         share.tap()
         sleep(6)
-        print("TIMING Use as Ringtone in the share sheet: \(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'ringtone'")).allElementsBoundByIndex.map(\.label))")
+        let offered = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'as ringtone' AND NOT label BEGINSWITH 'Set'")).firstMatch.exists
+        print("TIMING Use as Ringtone in the share sheet: \(offered)")
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-ringtone-share.png"))
     }
 

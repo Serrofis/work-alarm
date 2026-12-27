@@ -81,7 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip -qj "test-${{ matrix.name }}.zip" /tmp/lock*.png /tmp/alarm.png || true
-          gh release create "pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_SHA" --title "Test pictures $GITHUB_RUN_NUMBER" --notes "" 2>/dev/null || true
+          gh release create "pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_REF_NAME" --title "Test pictures $GITHUB_RUN_NUMBER" --notes "" 2>/dev/null || true
           gh release upload "pictures-$GITHUB_RUN_NUMBER" "test-${{ matrix.name }}.zip" || true
   pictures:
     runs-on: macos-26
@@ -148,4 +148,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "build-$GITHUB_RUN_NUMBER" ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }} WorkAlarm.ipa shots.zip --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
+        run: gh release create "build-$GITHUB_RUN_NUMBER" ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }} WorkAlarm.ipa shots.zip --target "$GITHUB_REF_NAME" --title "Build $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
