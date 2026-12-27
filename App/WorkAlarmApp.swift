@@ -13,6 +13,7 @@ struct WorkAlarmApp: App {
                 .preferredColorScheme(.dark)
                 .onOpenURL { link in
                     if link.host() == "connect" { Task { await Store.shared.connect(link) } }
+                    if link.host() == "assistant" { Router.shared.part = link.lastPathComponent == "dictate" ? .dictate : .assistant }
                     if let address = FrontPage.Headline.address(in: link) { UIApplication.shared.open(address) }
                 }
         }
@@ -42,6 +43,8 @@ struct WorkAlarmApp: App {
         case "cards": CardGallery(together: false)
         case "boards": CardGallery(together: true)
         case "widgets2": WidgetGallery(page: 2)
+        case "assistantBlack": AssistantGallery(style: .black)
+        case "assistantRed": AssistantGallery(style: .red)
         case "front": WidgetSourceGallery(page: 3)
         case "widgetSource": WidgetSourceGallery()
         default: RootView()
@@ -88,5 +91,7 @@ struct WorkAlarmShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: SyncWorkAlarms(), phrases: ["Sync alarms in \(.applicationName)"],
                     shortTitle: "Sync work alarms", systemImageName: "alarm")
+        AppShortcut(intent: RefreshAssistant(), phrases: ["Refresh the assistant in \(.applicationName)"],
+                    shortTitle: "Refresh the assistant", systemImageName: "arrow.clockwise")
     }
 }

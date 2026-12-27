@@ -8,11 +8,12 @@ struct Board: Codable, Hashable {
     var timers: [BoardTimer] = []
     var tasks: BoardList?
     var shopping: BoardList?
+    var assistant: AssistantSpot?
     /// When something next starts or ends. iOS redraws the card then, once.
     var changes: Date?
 
     enum Part: Hashable, Identifiable {
-        case event(EventCard), timer(BoardTimer), shopping(BoardList), tasks(BoardList)
+        case event(EventCard), timer(BoardTimer), shopping(BoardList), tasks(BoardList), assistant(AssistantSpot)
 
         var id: String {
             switch self {
@@ -20,6 +21,7 @@ struct Board: Codable, Hashable {
             case let .timer(timer): timer.id.uuidString
             case .shopping: "shopping"
             case .tasks: "tasks"
+            case .assistant: "assistant"
             }
         }
     }
@@ -28,7 +30,7 @@ struct Board: Codable, Hashable {
     static let room = 4
 
     /// What to show: what is on now, then timers and lists, then what comes later. When there is too much,
-    /// a second event or timer goes before a list does.
+    /// a second event or timer goes before a list does. The assistant stands below, and leaves room for one or two others.
     func parts(at now: Date) -> [Part] {
         let current = events.filter { $0.opens <= now && $0.end > now }.map(Part.event)
         let later = events.filter { $0.opens > now }.map(Part.event)
@@ -40,12 +42,43 @@ struct Board: Codable, Hashable {
         byWeight += current.dropFirst()
         byWeight += timers.dropFirst()
         byWeight += later
-        let kept = Set(byWeight.prefix(Self.room))
-        return (current + timers + lists + later).filter(kept.contains)
+        let spot = assistant(at: now)
+        let kept = Set(byWeight.prefix(spot.map { $0.card.shownAnswer == nil ? 2 : 1 } ?? Self.room))
+        return (current + timers + lists + later).filter(kept.contains) + (spot.map { [.assistant($0)] } ?? [])
+    }
+
+    func assistant(at now: Date) -> AssistantSpot? {
+        assistant.flatMap { $0.card.isOver(at: now) ? nil : $0 }
+    }
+
+    /// iOS refuses a card of more than 4 KB, which long Greek names can reach. What goes first is what wouldn't be seen.
+    func fitted(limit: Int = 3600) -> Board {
+        var board = self
+        for (events, timers, items, letters) in [(3, 2, 6, 60), (3, 2, 4, 40), (2, 1, 2, 24)] {
+            if let size = try? JSONEncoder().encode(board).count, size <= limit { break }
+            func shorten(_ list: BoardList?) -> BoardList? {
+                guard var list else { return nil }
+                list.items = list.items.prefix(items).map { .init(id: $0.id, title: String($0.title.prefix(letters)), done: $0.done) }
+                return list
+            }
+            board.events = board.events.prefix(events).map { card in
+                var card = card
+                card.title = String(card.title.prefix(letters))
+                card.before = card.before.map { String($0.prefix(letters)) }
+                return card
+            }
+            board.timers = Array(board.timers.prefix(timers))
+            board.tasks = shorten(board.tasks)
+            board.shopping = shorten(board.shopping)
+        }
+        return board
     }
 
     func nextChange(after now: Date) -> Date? {
-        (events.flatMap { [$0.start, $0.end] } + timers.map(\.rings)).filter { $0 > now }.min()
+        var changes = events.flatMap { [$0.start, $0.end] }
+        changes += timers.map(\.rings)
+        if let until = assistant?.card.until { changes.append(until) }
+        return changes.filter { $0 > now }.min()
     }
 }
 

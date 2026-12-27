@@ -35,5 +35,6 @@ struct LockScreenButtons: WidgetBundle {
         TimerControl()
         TasksControl()
         ShoppingControl()
+        AssistantWidgets().body
     }
 }

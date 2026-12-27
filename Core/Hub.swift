@@ -137,7 +137,7 @@ struct EventDraft: Equatable {
 /// The requests the app makes. Sending them is left to the app.
 extension Connection {
     /// Path parts are escaped fully, because Google calendar IDs hold characters like ":" and "@".
-    private func request(_ method: String, _ parts: [String], query: [(String, String)] = [], body: [String: Any]? = nil) -> URLRequest {
+    func request(_ method: String, _ parts: [String], query: [(String, String)] = [], body: [String: Any]? = nil, timeout: TimeInterval = 20) -> URLRequest {
         let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
         func escape(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: safe)! }
         var address = base.absoluteString
@@ -145,7 +145,7 @@ extension Connection {
         address += "/api/cal/" + parts.map(escape).joined(separator: "/")
         if !query.isEmpty { address += "?" + query.map { escape($0) + "=" + escape($1) }.joined(separator: "&") }
 
-        var request = URLRequest(url: URL(string: address)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        var request = URLRequest(url: URL(string: address)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
@@ -178,9 +178,8 @@ extension Connection {
     func changeEvent(_ event: CalendarEvent, to draft: EventDraft, _ calendar: Calendar) -> URLRequest {
         request("PATCH", ["calendars", event.calendarID, "events", event.eventID], body: draft.body(calendar))
     }
-    func deleteEvent(_ event: CalendarEvent) -> URLRequest {
-        request("DELETE", ["calendars", event.calendarID, "events", event.eventID])
-    }
+    func deleteEvent(_ event: CalendarEvent) -> URLRequest { deleteEvent(calendarID: event.calendarID, eventID: event.eventID) }
+    func deleteEvent(calendarID: String, eventID: String) -> URLRequest { request("DELETE", ["calendars", calendarID, "events", eventID]) }
     func addTask(title: String, due: String, done: Bool = false, shared: Bool) -> URLRequest {
         request("POST", ["tasks"], body: ["title": title, "due": due, "done": done, "shared": shared])
     }

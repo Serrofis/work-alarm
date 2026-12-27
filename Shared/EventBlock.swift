@@ -107,12 +107,20 @@ struct EventBlock: View {
                     Text(card.heading(started: started)).font(.manrope(tall ? 14 : 12, .semibold)).foregroundStyle(card.colors.muted)
                     CardCountdown(range: card.countdown(at: now), color: card.colors.accent, size: tall ? 29 : 23)
                 }
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(card.start.clock + (card.end > card.start ? "–" + card.end.clock : "")).font(.manrope(13, .bold))
-                    if tall && !started, let more = card.before.first { Text(more).font(.manrope(12)).foregroundStyle(card.colors.muted) }
+                if tall && started && card.end > card.start {
+                    VStack(spacing: 6) {
+                        HStack { Text(card.start.clock); Spacer(); Text(card.end.clock) }.font(.manrope(13, .bold))
+                        CardBar(range: card.range(at: now), color: card.colors.accent)
+                    }
+                    .frame(width: 112)
+                } else {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(card.start.clock + (card.end > card.start ? "–" + card.end.clock : "")).font(.manrope(13, .bold))
+                        if tall && !started, let more = card.before.first { Text(more).font(.manrope(12)).foregroundStyle(card.colors.muted) }
+                    }
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 104, alignment: .trailing)
                 }
-                .minimumScaleFactor(0.8)
-                .frame(width: 104, alignment: .trailing)
             }
         }
         .lineLimit(1)

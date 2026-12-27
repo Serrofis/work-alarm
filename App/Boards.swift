@@ -60,6 +60,7 @@ final class Boards: ObservableObject {
             swiped = now
             tasksPinned = false
             shoppingPinned = false
+            Assistant.shared.cardWasSwipedAway()
         }
         change(self)
 
@@ -73,7 +74,8 @@ final class Boards: ObservableObject {
             return cards.isEmpty && !byHand ? nil : "Live cards are off for Work Alarm in the iPhone's Settings."
         }
 
-        let hasMore = tasks != nil || shopping != nil || !timers.isEmpty
+        let assistant = Assistant.shared.spot
+        let hasMore = tasks != nil || shopping != nil || assistant != nil || !timers.isEmpty
         let wanted = current != nil || !ended.isEmpty ? hasMore || cards.contains { $0.opens <= now }
             : hasMore && byHand || cards.contains { $0.opens <= now && $0.opens > swiped }
         // A fresh card every few hours, because iOS stops updating one after eight. Only while the app is open.
@@ -85,8 +87,9 @@ final class Boards: ObservableObject {
         var shown: [Date] = []
         if wanted {
             let first = groups.removeFirst()
-            var board = Board(from: start, events: Array(first.prefix(Board.room + 1)), timers: Array(timers.prefix(Board.room)), tasks: tasks, shopping: shopping)
+            var board = Board(from: start, events: Array(first.prefix(Board.room + 1)), timers: Array(timers.prefix(Board.room)), tasks: tasks, shopping: shopping, assistant: assistant)
             board.changes = board.nextChange(after: now)
+            board = board.fitted()
             var kept: String?
             if renews {
                 do {
@@ -112,6 +115,7 @@ final class Boards: ObservableObject {
         let waiting = groups.prefix(2).map { events in
             var board = Board(from: events[0].opens, events: Array(events.prefix(Board.room + 1)))
             board.changes = board.nextChange(after: board.from)
+            board = board.fitted()
             return (BoardAttributes(id: events[0].id, opens: board.from, alert: events[0].title + " at " + events[0].start.clock), board)
         }
         let pending = all.filter { $0.activityState == .pending }

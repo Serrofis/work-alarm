@@ -107,7 +107,7 @@ struct ShoppingView: View {
 }
 
 /// Puts views side by side, and on a new line when one is full.
-private struct Flow: Layout {
+struct Flow: Layout {
     var spacing: CGFloat
 
     private func places(_ width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], size: CGSize) {

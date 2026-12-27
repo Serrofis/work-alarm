@@ -13,7 +13,7 @@ targets:
   WorkAlarm:
     type: application
     platform: iOS
-    sources: [App, Core, Shared, Fonts]
+    sources: [App, Assistant, Core, Shared, Fonts]
     dependencies:
       - target: WorkAlarmWidget
     scheme:
@@ -30,6 +30,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: &fonts [Manrope-Regular.ttf, Manrope-Medium.ttf, Manrope-SemiBold.ttf, Manrope-Bold.ttf, CardIcons.ttf]
         NSAlarmKitUsageDescription: Sets alarms before each shift.
+        NSMicrophoneUsageDescription: Lets you talk to the assistant.
+        NSSpeechRecognitionUsageDescription: Turns what you say to the assistant into text.
         NSSupportsLiveActivities: true
         # Shows the ringtones in the Files app.
         UIFileSharingEnabled: true
@@ -42,7 +44,7 @@ targets:
   WorkAlarmWidget:
     type: app-extension
     platform: iOS
-    sources: [Widget, Core, Shared, Fonts]
+    sources: [Widget, Assistant/Core, Assistant/Shared, Core, Shared, Fonts]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.serrofis.workalarm.widget
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET

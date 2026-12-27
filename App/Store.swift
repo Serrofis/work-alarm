@@ -102,7 +102,9 @@ final class Store: ObservableObject {
     /// Syncs run one after another, so two triggers can't set the same alarm twice.
     func sync() async {
         guard !demo else { return }
+        let assistant = Task { await Assistant.shared.refresh() }   // At the same time, and never in the way of the alarms.
         await queue { await self.fetchAll() }
+        await assistant.value   // Or iOS may stop the app before he answered.
     }
 
     /// When the app comes to the front, which also happens after a glance at something else.
@@ -205,7 +207,7 @@ final class Store: ObservableObject {
         take(\.hidesNames, settings.hidesNames)
         if let problem = await Boards.shared.update() { problems.append(problem) }
         keep()
-        if let widgetAccess, SnapshotStore.sharedFolder == nil, widgetAccess != Keychain.load(WidgetAccess.self, .widgetKey) { _ = Keychain.save(widgetAccess, .widgetKey) }
+        if let widgetAccess, widgetAccess != Keychain.load(WidgetAccess.self, .widgetKey) { _ = Keychain.save(widgetAccess, .widgetKey) }
         tellWidgets()
     }
 

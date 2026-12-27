@@ -259,7 +259,11 @@ struct OpenPart: AppIntent {
     }
 }
 
-enum AppPart: String { case newTask, calendar }
+enum AppPart: String {
+    case newTask, calendar, assistant
+    /// The assistant, listening.
+    case dictate
+}
 
 struct AddTaskControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
