@@ -34,17 +34,25 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: ipa, path: AssistantApp/Assistant.ipa, retention-days: 1}
   test:
-    runs-on: macos-26
+    # On two kinds of Mac, because GitHub often has none free of one kind.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-15]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Choose Xcode 26
+        if: matrix.mac == 'macos-15'
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Make the project
         run: brew install xcodegen && xcodegen generate
       - name: Start the simulator
         run: |
           # Optimised like the real app, with the test hooks left in.
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | startswith("iPhone 17"))][0].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
           sleep 45   # A new simulator is busy with itself at first.
@@ -80,9 +88,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip -qj pictures.zip /tmp/assistant-*.png
-          gh release create "assistant-pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_REF_NAME" --title "Assistant test pictures $GITHUB_RUN_NUMBER" --notes "" pictures.zip
+          gh release create "assistant-pictures-$GITHUB_RUN_NUMBER-${{ matrix.mac }}" --prerelease --target "$GITHUB_REF_NAME" --title "Assistant test pictures $GITHUB_RUN_NUMBER" --notes "" pictures.zip
   publish:
-    needs: [build, test]
+    needs: build   # The tests can wait long for a Mac.
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -94,4 +102,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "assistant-$GITHUB_RUN_NUMBER" --prerelease Assistant.ipa --target "$GITHUB_REF_NAME" --title "Assistant $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
+        run: gh release create "assistant-$GITHUB_RUN_NUMBER" --prerelease Assistant.ipa --target "$GITHUB_REF_NAME" --title "Assistant $GITHUB_RUN_NUMBER" --notes "Unsigned. Only use it when the tests of the same run passed."
