@@ -233,64 +233,12 @@ check(busy.parts(at: noon).map(\.id) == ["work", oven.id.uuidString, "shopping",
 check(busy.parts(at: clock(22, 17, 30)).map(\.id) == ["dinner", oven.id.uuidString, "shopping"], "finished events leave, and what is on moves up")
 check(busy.nextChange(after: noon) == clock(22, 13) && busy.nextChange(after: clock(22, 13)) == clock(22, 15), "the card is drawn again when something starts or ends")
 
-// The assistant, with what the box really answers.
-let feedText = #"""
-{"at":1798542360000,"looked":null,"face":"report","style":"red","used":{"today":3,"max":120},"cards":[
- {"label":"Wed 30 Dec","title":"Headline: metro strike","detail":"Not checked yet.","why":"Early shift.","buttons":[{"id":"fe","kind":"lookup","label":"Check strike","question":"Q"}],"id":"c1","at":1798542360000,"until":1798606800000,"topic":"metro","state":"open"},
- {"label":"Tonight","title":"Both free","detail":"","why":"","buttons":[],"answered":true,"answer":{"label":"Two that fit","text":"Both fit.","rows":[{"title":"Perfect Days","detail":"2 h 4","add":{"id":"51","kind":"event","label":"Add","title":"Perfect Days","when":"2026-12-29T19:00","done":true}},{"title":"Nothing to add","detail":"","add":null}],"buttons":[],"sources":["https://example.com/a","http://example.com/b","javascript:alert(1)"]},"id":"c2","at":1798538700000,"until":1798570800000,"topic":"t","state":"answered"}]}
-"""#
-var hisFeed = try JSONDecoder().decode(AssistantFeed.self, from: Data(feedText.utf8))
 let soon = Date(timeIntervalSince1970: 1_798_542_400), later = Date(timeIntervalSince1970: 1_798_570_800)
-check(hisFeed.style == .red && hisFeed.looked == nil && hisFeed.cards.count == 2, "his feed is read")
-check(hisFeed.featured(at: soon)?.id == "c2" && hisFeed.featured(at: later)?.id == "c1", "an answer goes first, until it is over")
-check(hisFeed.cards[1].answer?.links.map(\.absoluteString) == ["https://example.com/a"], "only encrypted web addresses open")
-check(try JSONDecoder().decode(AssistantFeed.self, from: JSONEncoder().encode(hisFeed)) == hisFeed, "the feed survives saving")
-check(hisFeed.cards[1].button("51")?.isDone == true, "a row that was added says so")
-hisFeed.cards[1].change("51") { $0.done = false }
-check(hisFeed.cards[1].button("51")?.isDone == false, "and can be added again after Undo")
-hisFeed.cards[0].state = .working
-check(hisFeed.face(at: soon) == .read && hisFeed.featured(at: soon)?.id == "c1", "he reads while he looks something up")
-check((try? JSONDecoder().decode(AssistantFeed.self, from: Data(#"{"error":"not allowed"}"#.utf8))) == nil, "an error is never read as an empty feed")
-check(try JSONDecoder().decode(AssistantFeed.self, from: Data(#"{"at":1,"looked":null,"face":"new","style":"new","cards":[]}"#.utf8)).face == .watch, "an unknown face or style is no problem")
-
-let pressed = try JSONDecoder().decode(AssistantReply.self, from: Data(#"{"do":{"type":"task","title":"Call the bank","when":"2026-12-31"}}"#.utf8))
-check(pressed.wish?.due(AssistantWish.calendar) == "2026-12-31" && pressed.card == nil && pressed.reply == nil, "a task to add")
-check(try JSONDecoder().decode(AssistantReply.self, from: Data(#"{"card":null}"#.utf8)).card == nil, "a card can go")
-check(AssistantWish(type: "task", title: "Call", when: nil).due(AssistantWish.calendar) == "", "a task without a day")
-let film = AssistantWish(type: "event", title: "Film", when: "2026-12-29T19:00").event(AssistantWish.calendar)
-check(film?.start == time("2026-12-29T17:00:00Z") && film?.end == time("2026-12-29T18:00:00Z") && film?.calendarID == "personal", "an event lasts an hour, in Athens time")
-let wholeDay = AssistantWish(type: "event", title: "Trip", when: "2026-12-31").event(AssistantWish.calendar)
-check((wholeDay?.body(AssistantWish.calendar)["end"] as? [String: String]) == ["date": "2027-01-01"], "or the whole day")
-check(AssistantWish(type: "event", title: "Trip", when: nil).event(AssistantWish.calendar) == nil && AssistantWish(type: "event", title: "Trip", when: "soon").event(AssistantWish.calendar) == nil, "an event without a time isn't guessed")
-let line = try JSONDecoder().decode(AssistantMessage.self, from: Data(#"{"n":1,"at":1798542360000,"who":"serr","text":"hi"}"#.utf8))
-check(line.mine && line.answer.text == "hi" && line.answer.buttons.isEmpty, "a line of the talk")
-
-let oldAbout = try JSONDecoder().decode(AssistantAbout.self, from: Data(#"{"tell":["films"],"never":[],"read":{"sleep":true,"mail":false},"quiet":true,"perDay":5,"claudeMax":120,"style":"black","names":[]}"#.utf8))
-var newAbout = oldAbout
-newAbout.style = .red
-newAbout.read["sleep"] = false
-let changes = newAbout.changes(from: oldAbout)
-check(changes.count == 2 && changes["style"] as? String == "red" && changes["read"] as? [String: Bool] == ["sleep": false], "only what changed is sent")
-let press = full.pressAssistant("51", card: "c2", undone: true)
-check(press.url?.path == "/api/cal/assistant/press" && press.httpMethod == "POST", "his address")
-let pressBody = try JSONSerialization.jsonObject(with: press.httpBody!) as? [String: Any]
-check(pressBody?["button"] as? String == "51" && pressBody?["card"] as? String == "c2" && pressBody?["undone"] as? Bool == true, "Undo is told")
-
-func boardWith(_ card: AssistantCard) -> Board {
-    let open = part("work", soon.addingTimeInterval(-10), soon, later)
-    return Board(from: soon, events: [open], timers: [BoardTimer(id: oven.id, name: "Oven", started: soon, rings: later)], tasks: list, shopping: list, assistant: AssistantSpot(card: card.trimmed, style: .red))
-}
-check(boardWith(hisFeed.cards[0]).parts(at: soon).map(\.id) == ["work", oven.id.uuidString, "shopping", "assistant"], "he stands below, with three others at most")
-check(boardWith(hisFeed.cards[1]).parts(at: soon).map(\.id) == ["work", "assistant"], "his answer leaves room for one")
-check(!boardWith(hisFeed.cards[1]).parts(at: later).map(\.id).contains("assistant") && boardWith(hisFeed.cards[1]).nextChange(after: soon) == later, "and goes when it is over")
 
 // The biggest card there can be has to stay under the 4 KB that iOS allows.
 let long = String(repeating: "Ω", count: 200)   // Two bytes each, like all Greek.
-let longButton = AssistantButton(id: UUID().uuidString, kind: "lookup", label: long, title: long, when: long)
-let longAnswer = AssistantAnswer(label: long, text: long, rows: Array(repeating: .init(title: long, detail: long, add: longButton), count: 5), buttons: [longButton, longButton], sources: [long])
-let longCard = AssistantCard(id: UUID().uuidString, at: soon, until: later, state: .answered, label: long, title: long, detail: long, why: long, buttons: [longButton, longButton], answer: longAnswer)
 let longList = BoardList(items: (0..<6).map { .init(id: "\($0)" + long.prefix(38), title: String(long.prefix(60))) }, left: 9)
-var biggest = Board(from: soon, tasks: longList, shopping: longList, assistant: AssistantSpot(card: longCard.trimmed, style: .red), changes: later)
+var biggest = Board(from: soon, tasks: longList, shopping: longList, changes: later)
 biggest.events = (0..<5).map { _ in EventCard(id: UUID().uuidString, kind: .event, title: String(long.prefix(60)), start: soon, end: later, opens: soon, before: [String(long.prefix(60))]) }
 biggest.timers = (0..<4).map { _ in BoardTimer(id: UUID(), name: "Dishwasher", started: soon, rings: later) }
 check(try JSONEncoder().encode(biggest).count > 4096 && JSONEncoder().encode(biggest.fitted()).count <= 3600, "the biggest live card is made to fit")
@@ -311,23 +259,6 @@ again.tasks[0].done = true
 check(!again.looksLike(board), "a ticked task does")
 let trip = EventDraft(title: "Trip", start: clock(24, 9), end: clock(25, 9), isAllDay: true).event(id: "x", athens)
 check(trip.start == clock(24, 0) && trip.end == clock(26, 0), "a new all-day event shows on its own days")
-
-
-// Answers written by the box's own code, with made-up texts.
-func box<T: Decodable>(_ type: T.Type, _ text: String) -> T? { try? JSONDecoder().decode(type, from: Data(text.utf8)) }
-let quiet = box(AssistantFeed.self, #"{"at":1798448742628,"looked":1798445190799,"face":"watch","style":"black","cards":[],"used":{"today":7,"max":60}}"#)
-check(quiet?.cards.isEmpty == true && quiet?.face == .watch, "nothing to say is a normal answer")
-let oneCard = box(AssistantFeed.self, #"{"at":1798445003000,"looked":1798445000000,"face":"report","style":"black","cards":[{"label":"Tonight","title":"Made-up card","detail":"Made-up detail","why":"Made-up reason","buttons":[{"id":"8db02e01","kind":"lookup","label":"Look it up","question":"A made-up public question"},{"id":"174affd4","kind":"event","label":"Add it","title":"Made-up event","when":"2026-12-29T20:00"}],"id":"b2e46891-839","at":1798448777297,"until":1798570800000,"topic":"made up","state":"open"}],"used":{"today":1,"max":120}}"#)
-check(oneCard?.cards.first?.buttons.map(\.label) == ["Look it up", "Add it"], "a real card")
-let added = box(AssistantReply.self, #"{"card":{"label":"Tonight","title":"Made-up card","detail":"Made-up detail","why":"Made-up reason","buttons":[{"id":"174affd4","kind":"event","label":"Add it","title":"Made-up event","when":"2026-12-29T20:00","done":true}],"answered":true,"answer":{"label":"Found","text":"Made-up answer.","rows":[{"title":"Row one","detail":"20:00","add":{"id":"eb82e8ad","kind":"task","label":"Add","title":"Made-up task","when":"2026-12-29"}},{"title":"Row two","detail":"","add":null}],"buttons":[{"id":"bc185698","kind":"dismiss","label":"Done"}],"sources":["https://example.com/a"]},"id":"b2e46891-839","at":1798448777297,"until":1798570800000,"topic":"made up","state":"answered"},"do":{"type":"event","title":"Made-up event","when":"2026-12-29T20:00"}}"#)
-check(added?.card?.shownAnswer?.rows.count == 2 && added?.card?.button("174affd4")?.done == true && added?.wish?.event(AssistantWish.calendar) != nil, "a real press that adds an event")
-let talked = box(AssistantReply.self, #"{"reply":{"label":"","text":"Made-up reply.","rows":[],"buttons":[{"id":"4ee0b89e","kind":"think","label":"Think","question":"Made-up"}],"sources":[]}}"#)
-check(talked?.reply != nil && talked?.card == nil, "a real reply")
-for line in [#"{"n":1,"at":1798448777300,"who":"serr","text":"hello"}"#, #"{"n":2,"at":1798448777301,"who":"him","label":"","text":"Made-up reply.","rows":[],"buttons":[{"id":"4ee0b89e","kind":"think","label":"Think","question":"Made-up"}],"sources":[]}"#] {
-    check(box(AssistantMessage.self, line) != nil, "a real line of talk")
-}
-let realAbout = box(AssistantAbout.self, #"{"tell":[],"never":[],"read":{"calendar":true,"weather":true,"sleep":true,"media":true,"box":true,"news":true,"notes":false,"mail":false},"quiet":true,"perDay":20,"claudeMax":60,"style":"black","names":["a","b"]}"#)
-check(realAbout?.perDay == 20 && realAbout?.claudeMax == 60 && realAbout?.quiet == true, "real settings")
 
 // Events hidden by name.
 for title in ["Live Ops Standup", "LiveOps Daily Stand-up", "live-ops stand up (weekly notes)"] { check(HiddenEvents.hides(nil, title), "hides \(title)") }

@@ -4,7 +4,7 @@ enum AppTab: String { case day, week, month, alarms, shopping }
 
 /// What is open on top of the tabs.
 enum AppSheet: Identifiable {
-    case newEvent(Date), event(CalendarEvent), newTask, task(TaskItem), search, settings, assistant(listening: Bool)
+    case newEvent(Date), event(CalendarEvent), newTask, task(TaskItem), search, settings
 
     var id: String {
         switch self {
@@ -14,7 +14,6 @@ enum AppSheet: Identifiable {
         case let .task(task): task.id
         case .search: "search"
         case .settings: "settings"
-        case let .assistant(listening): "assistant\(listening)"
         }
     }
 }
@@ -44,7 +43,6 @@ struct RootView: View {
     @State private var sheet: AppSheet? = {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "sheet") == "settings" { return .settings }   // For screenshots.
-        if UserDefaults.standard.string(forKey: "sheet") == "assistant" { return .assistant(listening: false) }
         #endif
         return nil
     }()
@@ -57,7 +55,6 @@ struct RootView: View {
             Tab("Alarms", systemImage: "alarm", value: .alarms) { AlarmsView() }
             Tab("Shopping", systemImage: "cart", value: .shopping) { ShoppingView() }
         }
-        .tabViewBottomAccessory { AssistantBar { sheet = .assistant(listening: $0) } }
         .tint(palette.accent)
         .foregroundStyle(palette.text)
         .font(.manrope(17))
@@ -71,7 +68,6 @@ struct RootView: View {
                 case let .task(task): TaskEditor(task: task)
                 case .search: SearchView(day: $day, tab: $tab)
                 case .settings: SettingsView()
-                case let .assistant(listening): AssistantView(listens: listening)
                 }
             }
             .preferredColorScheme(.dark)
@@ -83,8 +79,6 @@ struct RootView: View {
             router.part = nil
             switch part {
             case .newTask: sheet = .newTask
-            case .assistant: sheet = .assistant(listening: false)
-            case .dictate: sheet = .assistant(listening: true)
             case .calendar:
                 sheet = nil
                 day = Calendar.current.startOfDay(for: .now)

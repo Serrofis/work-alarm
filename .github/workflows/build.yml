@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test the logic
-        run: swiftc Core/*.swift Assistant/Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests
+        run: swiftc Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests
       - name: Make the project
         run: |
           brew install xcodegen
@@ -42,7 +42,6 @@ jobs:
         include:
           - {name: cards, tests: testConnectingShowsTheCalendar}
           - {name: lists, tests: testHandStartedCards testRingtone testTimerRings, hub: still}
-          - {name: assistant, tests: testTalking, hub: still}
     steps:
       - uses: actions/checkout@v4
       - name: Make the project
@@ -117,16 +116,6 @@ jobs:
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -tab boards
           sleep 4
           xcrun simctl io "$device" screenshot shots/boards.png
-          for style in Black Red; do
-            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -tab assistant$style
-            sleep 4
-            xcrun simctl io "$device" screenshot shots/assistant-$style.png
-          done
-          for page in talk sent about; do
-            xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -sheet assistant -page $page
-            sleep 5
-            xcrun simctl io "$device" screenshot shots/assistant-$page.png
-          done
           xcrun simctl launch --terminate-running-process "$device" com.serrofis.workalarm -demo -theme champagne -sheet settings
           sleep 6
           xcrun simctl io "$device" screenshot shots/settings.png

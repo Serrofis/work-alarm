@@ -84,14 +84,6 @@ final class ConnectTests: XCTestCase {
         while !turned.waitForExistence(timeout: 25), Date().timeIntervalSince(from) < 240 { wake() }
         print("TIMING turned after \(Date().timeIntervalSince(from)) s")
         shows("Card event ends in", within: 5, "lock-started")
-
-        // And him below the shift, once he has something.
-        app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        app.scrollViews.firstMatch.swipeDown()
-        sleep(8)
-        wake()
-        for part in ["Work starts in", "Both free from 18:00"] { shows(part, within: 5, "lock-with-assistant") }
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }
@@ -202,52 +194,6 @@ final class ConnectTests: XCTestCase {
         let allow = springboard.buttons["Allow"].firstMatch
         if allow.exists { allow.tap() }
         sleep(1)
-    }
-
-    /// Him: talking, adding what he offers, taking it back, and his answer on the live card.
-    @MainActor
-    func testTalking() {
-        continueAfterFailure = true
-        let app = connected()
-        func picture(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lock-\(name).png")) }
-        app.tabBars.buttons["Alarms"].tap()
-        picture("assistant-bar")
-        app.buttons["Laundry 60 min"].firstMatch.tap()   // Something that keeps the live card there.
-
-        app.buttons["Open the assistant"].firstMatch.tap()
-        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields["Ask or tell me anything"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "His screen didn't open: \(app.debugDescription)")
-        field.tap()
-        field.typeText("remind me to call the bank when I am off")
-        app.buttons["Send"].firstMatch.tap()
-        let add = app.buttons["Add reminder"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 15), "He didn't answer: \(app.debugDescription)")
-        add.tap()
-        let undo = app.buttons["Undo Add reminder"].firstMatch
-        XCTAssertTrue(undo.waitForExistence(timeout: 10), "The task wasn't added: \(app.debugDescription)")
-        picture("assistant-talk")
-        undo.tap()
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "Undo didn't work")
-
-        app.buttons["About you"].firstMatch.tap()
-        let red = app.buttons["Deep red"].firstMatch
-        XCTAssertTrue(red.waitForExistence(timeout: 10), "About you didn't open")
-        red.tap()
-        sleep(2)
-        picture("assistant-about")
-        app.buttons["Black"].firstMatch.tap()
-        sleep(2)
-
-        wake()
-        shows("Both free from 18:00", within: 10, "lock-assistant")
-        lightUp()
-        lockButton("Find something").tap()
-        shows("Perfect Days", within: 20, "lock-assistant-answer")
-        lockButton("Add Perfect Days").tap()
-        XCTAssertTrue(springboard.buttons["Undo Perfect Days"].firstMatch.waitForExistence(timeout: 15), "The film wasn't added")
-        shows("Laundry", within: 5, "lock-assistant-added")
-        app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }
 
     /// The timer is an ordinary alarm underneath, which has to ring on the second.

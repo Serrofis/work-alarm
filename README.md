@@ -7,8 +7,7 @@ It talks to the hub under `/api/cal`, with a key handed over by "Connect iPhone 
 - `Core/`: everything without iOS code: hub requests, day arithmetic, alarm and reminder planning
 - `App/`: the app
 - `Shared/`: used by the app and the widgets, including the widget views
-- `Assistant/`: the assistant, kept apart so that it can become an app of its own
 - `Widget/`: the widget extension's entry point
-- `Tests/`: run with `swiftc Core/*.swift Assistant/Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests`
+- `Tests/`: run with `swiftc Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests`
 
 Each push to `main` publishes an unsigned `WorkAlarm.ipa` and simulator screenshots with made-up data as the latest release.
