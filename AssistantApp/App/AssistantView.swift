@@ -1,42 +1,13 @@
 import SwiftUI
-
-/// Above the tabs, on every one of them.
-struct AssistantBar: View {
-    @Environment(\.palette) private var palette
-    @ObservedObject private var assistant = Assistant.shared
-    /// Opens his screen, listening or not.
-    var open: (Bool) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button { open(false) } label: {
-                HStack(spacing: 11) {
-                    Creature(face: assistant.feed?.face(at: .now) ?? .watch, square: 2)
-                    Text("Ask or tell me anything").font(.manrope(15)).foregroundStyle(palette.muted).lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(.rect)
-            }
-            .accessibilityLabel("Open the assistant")
-            Button { open(true) } label: {
-                Image(systemName: "mic.fill").foregroundStyle(palette.accent).frame(width: 44, height: 44).contentShape(.rect)
-            }
-            .accessibilityLabel("Talk to the assistant")
-        }
-        .buttonStyle(.plain)
-        .padding(.leading, 16).padding(.trailing, 6)
-    }
-}
+import UniformTypeIdentifiers
 
 struct AssistantView: View {
     private enum Part: String, CaseIterable { case talk = "Talk", sent = "Sent", about = "About you" }
 
     @Environment(\.palette) private var palette
-    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var assistant = Assistant.shared
-    /// Starts with the microphone on.
-    var listens = false
+    @ObservedObject private var router = Router.shared
+    @State private var forgets = false
     @State private var part: Part = {
         #if DEBUG
         switch UserDefaults.standard.string(forKey: "page") {   // For screenshots.
@@ -50,28 +21,64 @@ struct AssistantView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 14) {
+                Creature(face: assistant.thinking ? .read : assistant.feed?.face(at: .now) ?? .watch, square: 3)
                 Text("Assistant").font(.manrope(29, .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Close", systemImage: "xmark") { dismiss() }
-                    .labelStyle(.iconOnly).foregroundStyle(palette.accent).frame(width: 44, height: 44)
+                if part == .talk && !assistant.talk.isEmpty {
+                    Button("New conversation", systemImage: "square.and.pencil") { forgets = true }
+                        .labelStyle(.iconOnly).foregroundStyle(palette.accent).frame(width: 44, height: 44)
+                        .disabled(assistant.thinking)
+                        .confirmationDialog("Start a new conversation? This one is deleted.", isPresented: $forgets, titleVisibility: .visible) {
+                            Button("Start a new one", role: .destructive) { Task { await assistant.startOver() } }
+                        }
+                }
             }
-            .padding(.horizontal, 24).padding(.top, 14)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 24).padding(.top, 8)
             Picker("Part", selection: $part) { ForEach(Part.allCases, id: \.self) { Text($0.rawValue) } }
                 .pickerStyle(.segmented).padding(.horizontal, 24).padding(.vertical, 8)
             if let problem = assistant.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").notice(palette.event).padding(.horizontal, 24)
             }
             switch part {
-            case .talk: TalkPage(listens: listens)
+            case .talk: TalkPage()
             case .sent: SentPage()
             case .about: AboutPage()
             }
         }
         .font(.manrope(16))
         .foregroundStyle(palette.text)
-        .background(palette.backdrop.ignoresSafeArea())
-        .presentationDragIndicator(.visible)
+        .background(palette.background.ignoresSafeArea())
+        .onChange(of: router.listens, initial: true) { _, listens in if listens { part = .talk } }
+    }
+}
+
+/// Before the app has a key.
+struct ConnectView: View {
+    @Environment(\.palette) private var palette
+    @ObservedObject private var assistant = Assistant.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Creature(square: 8)
+            Text("Connect to your box").font(.manrope(29, .bold)).accessibilityAddTraits(.isHeader)
+            Text("Open the web calendar on this device and tap **Connect assistant app** in its menu.")
+            Text("Or open Work Alarm's settings, tap **Copy widget key**, and paste it here.")
+            PasteButton(payloadType: String.self) { texts in
+                let code = texts.first ?? ""
+                Task { @MainActor in await assistant.connect(Connection(code: code)) }
+            }
+            .buttonBorderShape(.capsule).tint(palette.accent)
+            if let problem = assistant.problem { Label(problem, systemImage: "exclamationmark.triangle").notice(palette.event) }
+            Spacer()
+        }
+        .font(.manrope(17))
+        .foregroundStyle(palette.text)
+        .padding(28).padding(.top, 40)
+        .frame(maxWidth: 560, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .background(palette.background.ignoresSafeArea())
     }
 }
 
@@ -82,27 +89,53 @@ private struct TalkPage: View {
     @ObservedObject private var assistant = Assistant.shared
     @StateObject private var dictation = Dictation()
     @AppStorage("dictationLanguage") private var language = ""
-    var listens: Bool
+    @ObservedObject private var router = Router.shared
     @State private var typed = ""
-    @State private var started = false
     @FocusState private var typing: Bool
 
     private var look: AssistantLook { (assistant.feed?.style ?? .black).look }
 
+    private enum Line: Identifiable {
+        case message(AssistantMessage), card(AssistantCard)
+
+        var id: String {
+            switch self {
+            case let .message(message): message.id.uuidString
+            case let .card(card): card.id
+            }
+        }
+    }
+
+    /// What was said, with what he noticed in between, at its own time.
+    private var lines: [Line] {
+        var cards = (assistant.feed?.cards(at: .now) ?? []).sorted { $0.at < $1.at }
+        var lines: [Line] = []
+        for message in assistant.talk {
+            while let card = cards.first, let at = message.at, card.at < at { lines.append(.card(cards.removeFirst())) }
+            lines.append(.message(message))
+        }
+        return lines + cards.map(Line.card)
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                let cards = assistant.feed?.cards(at: .now) ?? []
-                if assistant.talk.isEmpty && cards.isEmpty && !assistant.thinking {
-                    Text("Ask about your day, or tell him what to remember.").foregroundStyle(palette.muted).padding(.top, 40)
+                let lines = self.lines
+                if lines.isEmpty && !assistant.thinking {
+                    Text("Ask anything. You can also say what to keep on the live card, like a parking spot or a countdown.")
+                        .foregroundStyle(palette.muted).multilineTextAlignment(.center).padding(.top, 40).padding(.horizontal, 20)
                 }
-                ForEach(assistant.talk) { message in
-                    if message.mine { mine(message.answer.text) } else { his { AnswerView(answer: message.answer, card: nil, look: look) } }
+                ForEach(lines) { line in
+                    switch line {
+                    case let .card(card): his { CardView(card: card, look: look) }
+                    case let .message(message):
+                        if message.mine { mine(message.answer.text) } else { his { AnswerView(answer: message.answer, card: nil, look: look) } }
+                    }
                 }
-                ForEach(cards.reversed()) { card in his { CardView(card: card, look: look) } }
                 if assistant.thinking { his(.read) { Text("Looking").foregroundStyle(look.muted) } }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
@@ -111,10 +144,10 @@ private struct TalkPage: View {
             await assistant.loadTalk()
             await assistant.refresh()
         }
-        .task {
-            guard !started else { return }
-            started = true
-            if listens { await dictation.start(language: language) } else if !ProcessInfo.processInfo.arguments.contains("-demo") { typing = true }
+        .onChange(of: router.listens, initial: true) { _, listens in
+            guard listens else { return }
+            router.listens = false
+            Task { await listen() }
         }
         .onChange(of: dictation.text) { _, words in if dictation.isListening { typed = words } }
         .onDisappear { dictation.stop() }
@@ -154,8 +187,7 @@ private struct TalkPage: View {
                 let sends = !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !dictation.isListening
                 Button {
                     if sends { send() } else if dictation.isListening { dictation.stop() } else {
-                        typing = false
-                        Task { await dictation.start(language: language) }
+                        Task { await listen() }
                     }
                 } label: {
                     Image(systemName: sends ? "arrow.up" : dictation.isListening ? "stop.fill" : "mic.fill")
@@ -173,6 +205,13 @@ private struct TalkPage: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(palette.background)
+    }
+
+    /// Sends by itself when you stop talking.
+    private func listen() async {
+        typing = false
+        dictation.wentQuiet = { send() }
+        await dictation.start(language: language)
     }
 
     private func send() {
@@ -193,6 +232,7 @@ private struct CardView: View {
         VStack(alignment: .leading, spacing: 6) {
             if !card.label.isEmpty { Text(card.label).font(.manrope(12.5, .semibold)).foregroundStyle(look.muted) }
             Text(card.title).font(.manrope(18, .bold)).foregroundStyle(look.headline)
+            if let end = card.countTo, end > .now { Text(timerInterval: Date.now...end, countsDown: true).font(.manrope(22, .bold)).monospacedDigit().foregroundStyle(look.headline) }
             if !card.detail.isEmpty { Text(card.detail) }
             if let failure = card.failure { Text(failure).foregroundStyle(look.muted) }
             if card.state == .working {
@@ -304,6 +344,8 @@ private struct AboutPage: View {
     @ObservedObject private var assistant = Assistant.shared
     @AppStorage("dictationLanguage") private var language = ""
 
+    @State private var copied = false
+
     private static let readable = [("calendar", "Calendar and shifts"), ("weather", "Weather"), ("sleep", "Sleep and steps"), ("media", "What you read, watch and play"), ("news", "Headlines"), ("box", "The box")]
 
     var body: some View {
@@ -335,7 +377,8 @@ private struct AboutPage: View {
                     }
                     heading("On this iPhone")
                     VStack(spacing: 0) {
-                        toggle("On the live card", assistant.showsOnCard) { assistant.showsOnCard = $0 }
+                        toggle("Live card on the Lock Screen", assistant.showsLiveCard) { assistant.showsLiveCard = $0 }
+                        toggle("Hide what it says there", assistant.hidesNames) { assistant.hidesNames = $0 }
                         HStack {
                             Text("I speak")
                             Spacer()
@@ -343,8 +386,19 @@ private struct AboutPage: View {
                         }
                         .row()
                     }
-                    Text("To let him update the live card by himself, make an automation in Shortcuts at the times you like, with the action Refresh the assistant.")
+                    if let problem = LiveCards.shared.problem { Text(problem).font(.manrope(14)).foregroundStyle(palette.event) }
+                    Text("iPhone takes a live card away after some hours. To bring it back by itself, make an automation in Shortcuts at the times you like, with the action Refresh the assistant.")
                         .font(.manrope(14)).foregroundStyle(palette.muted)
+                    if let access = assistant.widgetAccess {
+                        heading("Widgets")
+                        Button(copied ? "Copied" : "Copy widget key", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            UIPasteboard.general.setItems([[UTType.plainText.identifier: access.code]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)])
+                            copied = true
+                        }
+                        .foregroundStyle(palette.accent).frame(minHeight: 44)
+                        Text("If a widget asks for a key, copy it here. Then hold the widget, tap Edit Widget and paste it. The key opens the assistant, so don't share it.")
+                            .font(.manrope(14)).foregroundStyle(palette.muted)
+                    }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 30)
             } else if assistant.problem == nil {

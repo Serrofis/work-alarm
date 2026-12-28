@@ -55,14 +55,17 @@ struct AssistantGallery: View {
 
     var body: some View {
         let now = Date.now
-        let work = EventCard(id: "w", kind: .shift, title: "Work", start: now.addingTimeInterval(-19_080), end: now.addingTimeInterval(11_520), opens: now.addingTimeInterval(-20_880), before: [])
-        let laundry = BoardTimer(id: UUID(), name: "Laundry", started: now.addingTimeInterval(-1300), rings: now.addingTimeInterval(2300))
         let feeds = [AssistantFeed.demo, .answered].map { feed in var feed = feed; feed.style = style; return feed }
-        let spots = feeds.map { AssistantSpot(card: $0.cards[0].trimmed, style: style) }
-        let boards = [Board(from: now, events: [work], assistant: spots[0]), Board(from: now, events: [work], assistant: spots[1]), Board(from: now, events: [work], timers: [laundry], assistant: spots[0]),
-                      Board(from: now, events: [work], timers: [laundry], shopping: BoardList(items: [.init(id: "Milk", title: "Milk"), .init(id: "Bread", title: "Bread")], left: 2), assistant: spots[0])]
+        let things = feeds.map { $0.cards[0] }
+        let reply = LiveCard.Reply(asked: "how long do I boil an egg?", text: "Six minutes for a soft yolk, nine for a firm one. Start counting when the water boils again.", at: now)
+        let train = AssistantCard(id: "train", at: now, title: "Train", buttons: [AssistantButton(id: "x", kind: "dismiss", label: "Done")], pinned: true, countTo: now.addingTimeInterval(2520))
+        let parking = AssistantCard(id: "car", at: now, title: "Parking B12", detail: "Level 2, near the lift", buttons: [AssistantButton(id: "y", kind: "dismiss", label: "Done")], pinned: true)
+        let cards = [LiveCard(style: style, now: now), LiveCard(style: style, asked: "how long do I boil an egg?", askedAt: now, now: now), LiveCard(style: style, reply: reply, things: [parking], now: now),
+                     LiveCard(style: style, things: [train, parking], now: now), LiveCard(style: style, things: [things[0], train], now: now), LiveCard(style: style, things: [things[1], parking], now: now)]
         VStack(spacing: 14) {
-            ForEach(boards, id: \.self) { BoardView(board: $0).clipShape(.rect(cornerRadius: 24)).frame(width: 347) }
+            LazyVGrid(columns: [GridItem(.fixed(347)), GridItem(.fixed(347))], spacing: 14) {
+                ForEach(cards, id: \.self) { LiveCardView(card: $0).clipShape(.rect(cornerRadius: 24)).frame(width: 347) }
+            }
             HStack(spacing: 14) {
                 ForEach(feeds.indices, id: \.self) { index in
                     AssistantWidgetView(entry: AssistantEntry(date: now, feed: feeds[index])).frame(width: 329, height: 345).background(style.look.gradient).clipShape(.rect(cornerRadius: 22))
@@ -76,7 +79,7 @@ struct AssistantGallery: View {
             }
         }
         .fixedSize()
-        .scaleEffect(0.5)
+        .scaleEffect(0.54)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: 0x31485A))
     }

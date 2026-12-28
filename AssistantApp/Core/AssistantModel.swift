@@ -1,6 +1,6 @@
 import Foundation
 
-// What the box answers about the assistant. Everything of his is kept apart from the calendar, so that he can move to an app of his own.
+// What the box answers about the assistant.
 
 enum AssistantFace: String, Codable {
     case watch, read, report, sleep
@@ -35,10 +35,12 @@ struct AssistantAnswer: Codable, Hashable {
     var rows: [Row] = []
     var buttons: [AssistantButton] = []
     var sources: [String] = []
+    /// The answer in a sentence or two, for the live card.
+    var short: String?
 }
 
 extension AssistantAnswer {
-    enum CodingKeys: CodingKey { case label, text, rows, buttons, sources }
+    enum CodingKeys: CodingKey { case label, text, rows, buttons, sources, short }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         label = try values.decodeIfPresent(String.self, forKey: .label) ?? ""
@@ -46,13 +48,14 @@ extension AssistantAnswer {
         rows = try values.decodeIfPresent([Row].self, forKey: .rows) ?? []
         buttons = try values.decodeIfPresent([AssistantButton].self, forKey: .buttons) ?? []
         sources = try values.decodeIfPresent([String].self, forKey: .sources) ?? []
+        short = try values.decodeIfPresent(String.self, forKey: .short)
     }
 
     /// Only web addresses with encryption, which open when they are tapped.
     var links: [URL] { sources.compactMap(URL.init(string:)).filter { $0.scheme?.lowercased() == "https" && $0.host?.isEmpty == false } }
 }
 
-/// One thing he noticed.
+/// One thing he noticed, or keeps on the live card because he was asked to.
 struct AssistantCard: Codable, Hashable, Identifiable {
     enum State: String, Codable {
         case open, working, answered
@@ -68,10 +71,14 @@ struct AssistantCard: Codable, Hashable, Identifiable {
     var why = ""
     var buttons: [AssistantButton] = []
     var answer: AssistantAnswer?
+    /// Asked for in the talk, such as where the car is.
+    var pinned = false
+    /// What it counts down to, such as a train.
+    var countTo: Date?
 }
 
 extension AssistantCard {
-    enum CodingKeys: CodingKey { case id, at, until, state, label, title, detail, why, buttons, answer }
+    enum CodingKeys: CodingKey { case id, at, until, state, label, title, detail, why, buttons, answer, pinned, countTo }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
@@ -84,6 +91,8 @@ extension AssistantCard {
         why = try values.decodeIfPresent(String.self, forKey: .why) ?? ""
         buttons = try values.decodeIfPresent([AssistantButton].self, forKey: .buttons) ?? []
         answer = try values.decodeIfPresent(AssistantAnswer.self, forKey: .answer)
+        pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+        countTo = try values.decodeIfPresent(Milliseconds.self, forKey: .countTo)?.date
     }
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
@@ -97,6 +106,8 @@ extension AssistantCard {
         try values.encode(why, forKey: .why)
         try values.encode(buttons, forKey: .buttons)
         try values.encodeIfPresent(answer, forKey: .answer)
+        if pinned { try values.encode(true, forKey: .pinned) }
+        try values.encodeIfPresent(countTo.map(Milliseconds.init), forKey: .countTo)
     }
 
     func isOver(at now: Date) -> Bool { until.map { $0 <= now } ?? false }
@@ -132,7 +143,7 @@ extension AssistantCard {
         var card = self
         card.label = String(label.prefix(40))
         card.title = String(title.prefix(40))
-        card.detail = ""
+        card.detail = pinned ? String(detail.prefix(40)) : ""
         card.why = ""
         card.buttons = buttons.prefix(2).map(\.trimmed)
         if var answer {
@@ -141,6 +152,7 @@ extension AssistantCard {
             answer.rows = answer.rows.prefix(2).map { .init(title: String($0.title.prefix(40)), detail: $0.detail.map { String($0.prefix(20)) }, add: $0.add?.trimmed) }
             answer.buttons = answer.buttons.prefix(2).map(\.trimmed)
             answer.sources = []
+            answer.short = nil
             card.answer = answer
         }
         return card
@@ -173,10 +185,12 @@ struct AssistantFeed: Codable, Equatable {
     var style = AssistantStyle.black
     var cards: [AssistantCard] = []
     var used: Used?
+    /// What he thinks belongs on the live card now, most important first. Nil from a box that doesn't choose yet.
+    var show: [String]?
 }
 
 extension AssistantFeed {
-    enum CodingKeys: CodingKey { case at, looked, face, style, cards, used }
+    enum CodingKeys: CodingKey { case at, looked, face, style, cards, used, show }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         at = try values.decodeIfPresent(Milliseconds.self, forKey: .at)
@@ -185,6 +199,7 @@ extension AssistantFeed {
         style = try values.decodeIfPresent(AssistantStyle.self, forKey: .style) ?? .black
         cards = try values.decode([AssistantCard].self, forKey: .cards)
         used = try values.decodeIfPresent(Used.self, forKey: .used)
+        show = try values.decodeIfPresent([String].self, forKey: .show)
     }
 
     func cards(at now: Date) -> [AssistantCard] { cards.filter { !$0.isOver(at: now) } }
@@ -193,6 +208,16 @@ extension AssistantFeed {
     func featured(at now: Date) -> AssistantCard? {
         let current = cards(at: now)
         return current.first { $0.state == .working } ?? current.first { $0.state == .answered } ?? current.first
+    }
+
+    /// What goes on the live card, in his order. What was asked for there always does, and so does a card whose button was just pressed.
+    func chosen(at now: Date, pressed: String?) -> [AssistantCard] {
+        let current = cards(at: now)
+        guard let show else { return featured(at: now).map { [$0] } ?? [] }
+        var ids = [pressed].compactMap { $0 } + current.filter { $0.state == .working }.map(\.id)
+        ids += show + current.filter(\.pinned).map(\.id)
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }.compactMap { id in current.first { $0.id == id } }
     }
 
     /// Reading while he looks something up, and no news once all of it is old.
@@ -209,12 +234,6 @@ struct AssistantWish: Codable, Equatable {
     var title: String
     var when: String?
 
-    /// An hour long, or the whole day when there is no time. Nil when it can't be read.
-    func event(_ calendar: Calendar) -> EventDraft? {
-        guard type == "event", let when, let moment = Self.moment(when, calendar) else { return nil }
-        return EventDraft(title: title, start: moment.date, end: moment.allDay ? moment.date : moment.date.addingTimeInterval(3600), isAllDay: moment.allDay)
-    }
-
     /// His times are always those of Athens, wherever the iPhone is.
     static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
@@ -222,17 +241,40 @@ struct AssistantWish: Codable, Equatable {
         return calendar
     }()
 
+    /// What the box's calendar wants for it: an hour long, or the whole day when there is no time. Nil when it can't be read.
+    var event: [String: Any]? {
+        guard type == "event", let when, let moment = Self.moment(when) else { return nil }
+        if moment.allDay {
+            let after = Self.calendar.date(byAdding: .day, value: 1, to: moment.date)!
+            return ["summary": title, "start": ["date": Self.key(moment.date)], "end": ["date": Self.key(after)]]
+        }
+        let format = ISO8601DateFormatter(), zone = Self.calendar.timeZone.identifier
+        return ["summary": title, "start": ["dateTime": format.string(from: moment.date), "timeZone": zone],
+                "end": ["dateTime": format.string(from: moment.date.addingTimeInterval(3600)), "timeZone": zone]]
+    }
+
     /// The day a task is due, or empty.
-    func due(_ calendar: Calendar) -> String { when.flatMap { Self.moment($0, calendar) }.map { Day.key($0.date, calendar) } ?? "" }
+    var due: String { when.flatMap(Self.moment).map { Self.key($0.date) } ?? "" }
+
+    static func key(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
 
     /// A date alone, or a date and time.
-    static func moment(_ text: String, _ calendar: Calendar) -> (date: Date, allDay: Bool)? {
-        if text.count <= 10 { return Day.date(text, calendar).map { ($0, true) } }
-        let parts = text.split(separator: "T")
-        guard parts.count == 2, let day = Day.date(String(parts[0]), calendar) else { return nil }
-        let clock = parts[1].split(separator: ":").prefix(2).compactMap { Int($0) }
-        guard clock.count == 2, let date = calendar.date(bySettingHour: clock[0], minute: clock[1], second: 0, of: day) else { return nil }
-        return (date, false)
+    static func moment(_ text: String) -> (date: Date, allDay: Bool)? {
+        let halves = text.split(separator: "T", omittingEmptySubsequences: false)
+        let day = halves[0].split(separator: "-").compactMap { Int($0) }
+        guard halves.count <= 2, day.count == 3 else { return nil }
+        var parts = DateComponents(year: day[0], month: day[1], day: day[2])
+        if halves.count == 2 {
+            let clock = halves[1].split(separator: ":").prefix(2).compactMap { Int($0) }
+            guard clock.count == 2, 0..<24 ~= clock[0], 0..<60 ~= clock[1] else { return nil }
+            parts.hour = clock[0]
+            parts.minute = clock[1]
+        }
+        guard parts.isValidDate(in: calendar), let date = calendar.date(from: parts) else { return nil }
+        return (date, halves.count == 1)
     }
 }
 
@@ -240,7 +282,10 @@ struct AssistantReply: Decodable {
     var reply: AssistantMessage?
     var card: AssistantCard?
     var wish: AssistantWish?
-    enum CodingKeys: String, CodingKey { case reply, card, wish = "do" }
+    /// All of them, when the talk changed what is on the live card.
+    var cards: [AssistantCard]?
+    var show: [String]?
+    enum CodingKeys: String, CodingKey { case reply, card, cards, show, wish = "do" }
 }
 
 /// One line of the talk.
@@ -303,14 +348,4 @@ struct AssistantAbout: Decodable, Equatable {
         if style != old.style { changes["style"] = style.rawValue }
         return changes
     }
-}
-
-/// His place on the live card.
-struct AssistantSpot: Codable, Hashable {
-    var card: AssistantCard
-    var style: AssistantStyle
-    /// Set when the Lock Screen leaves out what things are called.
-    var hidesNames = false
-
-    var face: AssistantFace { card.state == .working ? .read : .report }
 }

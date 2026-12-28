@@ -11,6 +11,9 @@ final class Dictation: ObservableObject {
     /// The language to listen for. Empty is the iPhone's own.
     static let languages = [("", "Same as the iPhone"), ("en-US", "English"), ("el-GR", "Greek")]
 
+    /// Called when it stopped by itself, with something said.
+    var wentQuiet: () -> Void = {}
+
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -23,7 +26,7 @@ final class Dictation: ObservableObject {
         defer { starting = false }
         problem = nil
         guard await Self.mayListen() else {
-            problem = "Allow the microphone and speech recognition for Work Alarm in the iPhone's Settings."
+            problem = "Allow the microphone and speech recognition for Assistant in the iPhone's Settings."
             return
         }
         guard let recognizer = SFSpeechRecognizer(locale: language.isEmpty ? .current : Locale(identifier: language)) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")), recognizer.isAvailable else {
@@ -37,7 +40,7 @@ final class Dictation: ObservableObject {
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
             let input = engine.inputNode, format = input.outputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else { throw HubError.answer("There is no microphone.") }
+            guard format.sampleRate > 0, format.channelCount > 0 else { throw BoxError.answer("There is no microphone.") }
             Self.feed(request, from: input, format)
             engine.prepare()
             try engine.start()
@@ -73,15 +76,20 @@ final class Dictation: ObservableObject {
             text = words
             waitForSilence(2.5)
         }
-        if ended { stop() }
+        if ended { finish() }
     }
 
     private func waitForSilence(_ seconds: Double) {
         silence?.cancel()
         silence = Task {
             try? await Task.sleep(for: .seconds(seconds))
-            if !Task.isCancelled { stop() }
+            if !Task.isCancelled { finish() }
         }
+    }
+
+    private func finish() {
+        stop()
+        if !text.isEmpty { wentQuiet() }
     }
 
     // These are called back on other threads, so they mustn't belong to the main one.

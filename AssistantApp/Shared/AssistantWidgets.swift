@@ -17,14 +17,31 @@ struct AssistantEntry: TimelineEntry {
     var empty: String { feed == nil ? problem ?? "Nothing yet" : "Nothing right now" }
 }
 
-/// His widgets ask the box themselves, with the key that the app or a Day dial widget left them. They share one question.
+/// Edit Widget offers to paste a key, for installs that can't hand it over.
+struct AssistantWidgetSettings: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Assistant"
+
+    @Parameter(title: "Widget key") var key: String?
+}
+
+/// His widgets ask the box themselves, with the key that the app or one of them was given. They share one question.
 actor AssistantSource {
     static let shared = AssistantSource()
+    static let help = "Tap Copy widget key under About you in the app. Then hold this widget, tap Edit Widget and paste it."
 
     private var running: Task<AssistantEntry, Never>?
     private var last: AssistantEntry?
 
-    func read() async -> AssistantEntry {
+    func read(pasted: String?) async -> AssistantEntry {
+        if let pasted, !pasted.isEmpty {
+            guard let data = Data(base64Encoded: pasted, options: .ignoreUnknownCharacters), let access = try? JSONDecoder().decode(WidgetAccess.self, from: data) else {
+                return AssistantEntry(date: .now, problem: "That key isn't complete. " + Self.help)
+            }
+            if access != Keychain.load(WidgetAccess.self, .pastedKey), Keychain.save(access, .pastedKey) {
+                last = nil
+                AssistantKind.reload()   // The other widgets can use it too.
+            }
+        }
         if let last, last.feed != nil, abs(last.date.timeIntervalSinceNow) < 4 { return last }
         if let running { return await running.value }
         let task = Task { await Self.fetch() }
@@ -38,10 +55,10 @@ actor AssistantSource {
     private static func fetch() async -> AssistantEntry {
         let defaults = UserDefaults.standard
         guard let access = Keychain.load(WidgetAccess.self, .widgetKey) ?? Keychain.load(WidgetAccess.self, .pastedKey) else {
-            return AssistantEntry(date: .now, problem: WidgetSource.help)
+            return AssistantEntry(date: .now, problem: help)
         }
         let hides = access.hidesNames ?? false
-        if let data = try? await Hub.send(access.connection.assistantFeed), let feed = try? JSONDecoder().decode(AssistantFeed.self, from: data) {
+        if let data = try? await Box.send(access.connection.feed), let feed = try? JSONDecoder().decode(AssistantFeed.self, from: data) {
             defaults.set(data, forKey: "assistantFeed")
             return AssistantEntry(date: .now, feed: feed, hidesNames: hides)
         }
@@ -50,23 +67,20 @@ actor AssistantSource {
     }
 }
 
-struct AssistantProvider: TimelineProvider {
+struct AssistantProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> AssistantEntry { AssistantEntry(date: .now, feed: .sample) }
 
-    func getSnapshot(in context: Context, completion: @escaping (AssistantEntry) -> Void) {
-        if context.isPreview { return completion(AssistantEntry(date: .now, feed: .sample)) }
-        Task { completion(await AssistantSource.shared.read()) }
+    func snapshot(for settings: AssistantWidgetSettings, in context: Context) async -> AssistantEntry {
+        context.isPreview ? AssistantEntry(date: .now, feed: .sample) : await AssistantSource.shared.read(pasted: settings.key)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<AssistantEntry>) -> Void) {
-        Task {
-            let now = await AssistantSource.shared.read()
-            // Again when a card is over, in case the iPhone doesn't come back in time.
-            let ends = Set((now.feed?.cards ?? []).compactMap(\.until)).filter { $0 > now.date }.sorted()
-            let entries = [now] + ends.map { AssistantEntry(date: $0, feed: now.feed, problem: now.problem, hidesNames: now.hidesNames) }
-            let looking = now.feed?.cards(at: now.date).contains { $0.state == .working } ?? false
-            completion(Timeline(entries: entries, policy: .after(now.date.addingTimeInterval(looking ? 60 : 17 * 60))))
-        }
+    func timeline(for settings: AssistantWidgetSettings, in context: Context) async -> Timeline<AssistantEntry> {
+        let now = await AssistantSource.shared.read(pasted: settings.key)
+        // Again when a card is over, in case the iPhone doesn't come back in time.
+        let ends = Set((now.feed?.cards ?? []).compactMap(\.until)).filter { $0 > now.date }.sorted()
+        let entries = [now] + ends.map { AssistantEntry(date: $0, feed: now.feed, problem: now.problem, hidesNames: now.hidesNames) }
+        let looking = now.feed?.cards(at: now.date).contains { $0.state == .working } ?? false
+        return Timeline(entries: entries, policy: .after(now.date.addingTimeInterval(looking ? 60 : 17 * 60)))
     }
 }
 
@@ -88,7 +102,7 @@ extension AssistantFeed {
 
 struct AssistantWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "assistant", provider: AssistantProvider()) { entry in
+        AppIntentConfiguration(kind: "assistant", intent: AssistantWidgetSettings.self, provider: AssistantProvider()) { entry in
             AssistantWidgetView(entry: entry).assistantBackground(entry)
         }
         .configurationDisplayName("Assistant")
@@ -100,7 +114,7 @@ struct AssistantWidget: Widget {
 
 struct AssistantSmallWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "assistantSmall", provider: AssistantProvider()) { entry in
+        AppIntentConfiguration(kind: "assistantSmall", intent: AssistantWidgetSettings.self, provider: AssistantProvider()) { entry in
             AssistantSmallView(entry: entry).assistantBackground(entry).widgetURL(AssistantLink.talk)
         }
         .configurationDisplayName("Assistant, one thing")
@@ -112,7 +126,7 @@ struct AssistantSmallWidget: Widget {
 
 struct AssistantTalkWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "assistantTalk", provider: AssistantProvider()) { entry in
+        AppIntentConfiguration(kind: "assistantTalk", intent: AssistantWidgetSettings.self, provider: AssistantProvider()) { entry in
             AssistantTalkView(entry: entry).assistantBackground(entry).widgetURL(AssistantLink.dictate)
         }
         .configurationDisplayName("Talk")
@@ -225,7 +239,7 @@ struct AssistantWidgetView: View {
     }
 
     @ViewBuilder private func press(_ button: AssistantButton, _ card: AssistantCard, _ look: AssistantLook, main: Bool = false, icon: Bool = false, title: String = "") -> some View {
-        Button(intent: PressAssistant(card: card.id, button: button, undo: button.isDone)) {
+        Button(intent: PressAssistant(card: card.id, button: button)) {
             if icon {
                 Image(systemName: button.isDone ? "checkmark" : "plus").font(.system(size: 13, weight: .bold))
                     .foregroundStyle(button.isDone ? look.text : look.mainText)
@@ -289,7 +303,7 @@ struct AssistantTalkView: View {
 
 struct AssistantLineWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "assistantLine", provider: AssistantProvider()) { entry in
+        AppIntentConfiguration(kind: "assistantLine", intent: AssistantWidgetSettings.self, provider: AssistantProvider()) { entry in
             AssistantLineView(entry: entry).containerBackground(.clear, for: .widget).widgetURL(AssistantLink.talk)
         }
         .configurationDisplayName("Assistant, one line")
@@ -321,19 +335,9 @@ struct AssistantLineView: View {
 struct AssistantControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "assistantTalkButton") {
-            ControlWidgetButton(action: OpenPart(.dictate)) { Label("Talk", image: "Creature") }
+            ControlWidgetButton(action: TalkToAssistant()) { Label("Talk", image: "Creature") }
         }
         .displayName("Talk to the assistant")
         .description("Opens the assistant, listening.")
-    }
-}
-
-struct AssistantWidgets: WidgetBundle {
-    var body: some Widget {
-        AssistantWidget()
-        AssistantSmallWidget()
-        AssistantTalkWidget()
-        AssistantLineWidget()
-        AssistantControl()
     }
 }

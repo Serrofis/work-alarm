@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 /// Talks to him on the box, and keeps the last he said.
@@ -14,15 +15,17 @@ final class Assistant: ObservableObject {
     /// Buttons that are waiting for the box.
     @Published private(set) var pressing: Set<String> = []
     @Published var problem: String?
+    @Published private(set) var connection: Connection?
 
     private let defaults = UserDefaults.standard
     private var savingAbout: Task<Void, Never>?
-    /// The last card with a pressed button, which stays on the live card.
+    /// The last card with a pressed button, which goes first on the live card.
     private var pressed: String?
+    /// His last answer, for the live card.
+    private var reply: LiveCard.Reply? { didSet { defaults.set(try? JSONEncoder().encode(reply), forKey: "reply") } }
+    private var asked: (text: String, at: Date)?
     /// What was added after a tap, for Undo: the button, and the address of the task or event.
     private var made: [String: Made] { didSet { defaults.set(try? JSONEncoder().encode(made), forKey: "assistantMade") } }
-    /// Cards that were on the live card when it was swiped away.
-    private var swiped: [String] { didSet { defaults.set(swiped, forKey: "assistantSwiped") } }
 
     private struct Made: Codable {
         var isEvent: Bool
@@ -32,7 +35,8 @@ final class Assistant: ObservableObject {
 
     private init() {
         made = defaults.data(forKey: "assistantMade").flatMap { try? JSONDecoder().decode([String: Made].self, from: $0) }?.filter { $0.value.on > .now.addingTimeInterval(-30 * 86_400) } ?? [:]
-        swiped = defaults.stringArray(forKey: "assistantSwiped") ?? []
+        reply = defaults.data(forKey: "reply").flatMap { try? JSONDecoder().decode(LiveCard.Reply.self, from: $0) }
+        connection = Keychain.load(Connection.self, .connection)
         feed = defaults.data(forKey: "assistantFeed").flatMap { try? JSONDecoder().decode(AssistantFeed.self, from: $0) }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demo") {
@@ -40,6 +44,7 @@ final class Assistant: ObservableObject {
             talk = AssistantMessage.demo
             sent = AssistantFeed.demo.cards
             about = .demo
+            connection = Connection(link: URL(string: "boxassistant://connect?url=https%3A%2F%2Fexample.com&token=demo")!)
         }
         #endif
     }
@@ -51,50 +56,80 @@ final class Assistant: ObservableObject {
         false
         #endif
     }
-    private var connection: Connection? { Store.shared.connection.flatMap { $0.opensCalendar && !isDemo ? $0 : nil } }
 
     private func save() { defaults.set(try? JSONEncoder().encode(feed), forKey: "assistantFeed") }
 
     private func ask<Answer: Decodable>(_ type: Answer.Type, _ request: (Connection) -> URLRequest) async throws -> Answer {
-        guard let connection else { throw HubError.notConnected }
-        return try JSONDecoder().decode(type, from: await Hub.send(request(connection)))
+        guard let connection, !isDemo else { throw BoxError.notConnected }
+        return try JSONDecoder().decode(type, from: await Box.send(request(connection)))
+    }
+
+    // MARK: Connecting
+
+    /// With the web calendar's link, or a pasted key.
+    func connect(_ new: Connection?) async {
+        guard let new else { return problem = BoxError.badLink.localizedDescription }
+        // A link from anywhere could otherwise send the talk to someone else's address.
+        if let connection, connection.base.host() != new.base.host() { return problem = "This app is connected to another address. Delete the app first to change that." }
+        problem = nil
+        do {
+            feed = try JSONDecoder().decode(AssistantFeed.self, from: await Box.send(new.feed))
+        } catch {
+            return problem = text(error)
+        }
+        guard Keychain.save(new, .connection) else { return problem = "The key couldn't be kept in the iPhone's keychain." }
+        connection = new
+        shareKey()
+        await LiveCards.shared.update(appears: true)
+        await loadTalk()
+    }
+
+    /// For the widgets, which ask the box themselves.
+    var widgetAccess: WidgetAccess? { connection.map { WidgetAccess(connection: $0, hidesNames: hidesNames) } }
+    private func shareKey() {
+        if let widgetAccess, !isDemo { Keychain.save(widgetAccess, .widgetKey) }
+        AssistantKind.reload()
     }
 
     // MARK: The live card and the widgets
 
-    /// What he shows on the live card, if anything.
-    var spot: AssistantSpot? {
-        guard let feed, defaults.object(forKey: "assistantOnCard") as? Bool ?? true else { return nil }
-        let current = feed.cards(at: .now).filter { !swiped.contains($0.id) }
-        var left = feed
-        left.cards = current
-        guard let card = current.first(where: { $0.id == pressed }) ?? left.featured(at: .now) else { return nil }
-        return AssistantSpot(card: card.trimmed, style: feed.style, hidesNames: Store.shared.settings.hidesNames ?? false)
+    var liveCard: LiveCard {
+        LiveCard(style: feed?.style ?? .black, hidesNames: hidesNames, reply: reply, asked: asked?.text, askedAt: asked?.at,
+                 things: feed?.chosen(at: .now, pressed: pressed) ?? [], now: .now)
     }
 
-    func cardWasSwipedAway() { swiped = feed?.cards.map(\.id) ?? [] }
-
-    var showsOnCard: Bool {
-        get { defaults.object(forKey: "assistantOnCard") as? Bool ?? true }
+    /// Leaves out what things say on the Lock Screen.
+    var hidesNames: Bool {
+        get { defaults.bool(forKey: "hidesNames") }
         set {
             objectWillChange.send()
-            defaults.set(newValue, forKey: "assistantOnCard")
-            Task { await Boards.shared.update() }
+            defaults.set(newValue, forKey: "hidesNames")
+            shareKey()
+            Task { await LiveCards.shared.update() }
+        }
+    }
+
+    var showsLiveCard: Bool {
+        get { defaults.object(forKey: "liveCard") as? Bool ?? true }
+        set {
+            objectWillChange.send()
+            defaults.set(newValue, forKey: "liveCard")
+            Task { await LiveCards.shared.update(appears: true) }
         }
     }
 
     /// Without an answer the last one stays.
-    /// - Parameter byHand: asked for in Shortcuts, so that the live card may appear for him alone.
-    func refresh(byHand: Bool = false) async {
-        guard let new = try? await ask(AssistantFeed.self, \.assistantFeed) else { return }
-        await take(new, byHand: byHand)
+    /// - Parameter appears: the live card may come back if it isn't there.
+    func refresh(appears: Bool = false) async {
+        guard connection != nil else { return }
+        if let new = try? await ask(AssistantFeed.self, \.feed) { await take(new, appears: appears) } else if appears { await LiveCards.shared.update(appears: true) }
     }
 
-    private func take(_ new: AssistantFeed, byHand: Bool = false) async {
+    private func take(_ new: AssistantFeed, appears: Bool = false) async {
         let old = feed
         feed = new
         let looksNew = old?.cards != new.cards || old?.face != new.face || old?.style != new.style
-        if looksNew || byHand { await Boards.shared.update(byHand: byHand && spot != nil) }
+        if looksNew || appears || old?.show != new.show { await LiveCards.shared.update(appears: appears) }
         if looksNew { AssistantKind.reload() }
     }
 
@@ -120,8 +155,8 @@ final class Assistant: ObservableObject {
             pressed = id
         }
         do {
-            let answer = try await ask(AssistantReply.self) { $0.pressAssistant(button, card: id) }
-            if let id { await put(answer.card, for: id) } else if let reply = answer.reply { talk.append(reply) }
+            let answer = try await ask(AssistantReply.self) { $0.press(button, card: id) }
+            if let id { await put(answer.card, for: id) } else if let reply = answer.reply { await answered(reply, to: "") }
             if let wish = answer.wish { await add(wish, for: button, card: id) }
         } catch {
             if let id, let before { await put(before, for: id) }
@@ -137,20 +172,12 @@ final class Assistant: ObservableObject {
     private struct Created: Decodable { var id: String }
 
     private func add(_ wish: AssistantWish, for button: String, card: String?) async {
-        let calendar = AssistantWish.calendar
         do {
-            let new: Made
-            if wish.type == "event" {
-                guard let draft = wish.event(calendar) else { throw HubError.answer("His time for \(wish.title) can't be read.") }
-                new = Made(isEvent: true, id: try await ask(Created.self) { $0.addEvent(draft, calendar) }.id, on: .now)
-            } else if wish.type == "task" {
-                new = Made(isEvent: false, id: try await ask(Created.self) { $0.addTask(title: wish.title, due: wish.due(calendar), shared: false) }.id, on: .now)
-            } else {
-                throw HubError.answer("This version of the app can't add that.")
-            }
+            guard let connection else { throw BoxError.notConnected }
+            guard let request = connection.add(wish) else { throw BoxError.answer("This version of the app can't add that.") }
+            let new = Made(isEvent: wish.type == "event", id: try JSONDecoder().decode(Created.self, from: await Box.send(request)).id, on: .now)
             made[Self.key(button, card)] = new
             await mark(button, card, done: true)
-            syncSoon()
         } catch {
             problem = "It wasn't added. \(self.text(error))"
             await tellUndone(button, card)
@@ -163,10 +190,9 @@ final class Assistant: ObservableObject {
         defer { pressing.remove(key) }
         problem = nil
         do {
-            try await Hub.send(old.isEvent ? connection.deleteEvent(calendarID: HubCalendar.personal, eventID: old.id) : connection.deleteTask(old.id))
+            try await Box.send(connection.remove(old.id, isEvent: old.isEvent))
             made[key] = nil
             await tellUndone(button, card)
-            syncSoon()
         } catch {
             problem = "It couldn't be undone. \(self.text(error))"
         }
@@ -174,7 +200,7 @@ final class Assistant: ObservableObject {
 
     private func tellUndone(_ button: String, _ card: String?) async {
         await mark(button, card, done: false)
-        _ = try? await ask(AssistantReply.self) { $0.pressAssistant(button, card: card, undone: true) }
+        _ = try? await ask(AssistantReply.self) { $0.press(button, card: card, undone: true) }
         if card != nil { AssistantKind.reload() }
     }
 
@@ -184,15 +210,16 @@ final class Assistant: ObservableObject {
             changed.change(button) { $0.done = done }
             await put(changed, for: card)
         } else {
+            if reply?.button?.id == button {
+                reply?.button?.done = done
+                await LiveCards.shared.update()
+            }
             for message in talk.indices {
                 for index in talk[message].answer.buttons.indices where talk[message].answer.buttons[index].id == button { talk[message].answer.buttons[index].done = done }
                 for index in talk[message].answer.rows.indices where talk[message].answer.rows[index].add?.id == button { talk[message].answer.rows[index].add?.done = done }
             }
         }
     }
-
-    /// Puts the new task or event on the screens, without anyone waiting for it.
-    private func syncSoon() { Task { await Store.shared.sync() } }
 
     // MARK: His screens
 
@@ -202,11 +229,53 @@ final class Assistant: ObservableObject {
         problem = nil
         talk.append(AssistantMessage(mine: text, at: .now))
         thinking = true
-        defer { thinking = false }
+        asked = (text, .now)
+        // So that the answer still reaches the live card when the iPhone is locked meanwhile.
+        var waiting = UIBackgroundTaskIdentifier.invalid
+        waiting = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(waiting) }
+        await LiveCards.shared.update(appears: true)
         do {
-            if let reply = try await ask(AssistantReply.self, { $0.tellAssistant(text) }).reply { talk.append(reply) }
+            let answer = try await ask(AssistantReply.self) { $0.say(text) }
+            if let cards = answer.cards, var new = feed {
+                new.cards = cards
+                new.show = answer.show ?? new.show
+                feed = new
+                AssistantKind.reload()
+            }
+            thinking = false
+            asked = nil
+            if let reply = answer.reply { await answered(reply, to: text) } else { await LiveCards.shared.update() }
         } catch {
             problem = self.text(error)
+            thinking = false
+            asked = nil
+            await LiveCards.shared.update()
+        }
+        UIApplication.shared.endBackgroundTask(waiting)
+    }
+
+    private func answered(_ message: AssistantMessage, to question: String) async {
+        var message = message
+        message.at = message.at ?? .now
+        talk.append(message)
+        show(message, question)
+        await LiveCards.shared.update()
+    }
+
+    private func show(_ message: AssistantMessage, _ question: String) {
+        let short = message.answer.short ?? ""
+        reply = LiveCard.Reply(asked: question, text: short.isEmpty ? message.answer.text : short, at: message.at ?? .now, button: message.answer.buttons.first)
+    }
+
+    func startOver() async {
+        guard let connection, !thinking else { return }
+        do {
+            try await Box.send(connection.forgetTalk)
+            talk = []
+            reply = nil
+            await LiveCards.shared.update()
+        } catch {
+            problem = "The conversation is still there. \(self.text(error))"
         }
     }
 
@@ -215,10 +284,19 @@ final class Assistant: ObservableObject {
 
     func loadTalk() async {
         guard !thinking, !isDemo else { return }
-        await load { let new = try await self.ask(Talk.self, \.assistantTalk).talk; if !self.thinking { self.talk = new } }
+        await load {
+            let new = try await self.ask(Talk.self, \.talk).talk
+            guard !self.thinking else { return }
+            self.talk = new
+            // An answer that came while the app was closed.
+            if let last = new.last, !last.mine, let at = last.at, at > (self.reply?.at ?? .distantPast).addingTimeInterval(60) {
+                self.show(last, new.dropLast().last { $0.mine }?.answer.text ?? "")
+                await LiveCards.shared.update()
+            }
+        }
     }
-    func loadSent() async { await load { self.sent = try await self.ask(Sent.self, \.assistantSent).sent } }
-    func loadAbout() async { await load { self.about = try await self.ask(AssistantAbout.self, \.assistantAbout) } }
+    func loadSent() async { await load { self.sent = try await self.ask(Sent.self, \.sent).sent } }
+    func loadAbout() async { await load { self.about = try await self.ask(AssistantAbout.self, \.about) } }
 
     private func load(_ work: () async throws -> Void) async {
         guard !isDemo else { return }
@@ -243,7 +321,7 @@ final class Assistant: ObservableObject {
             await previous?.value
             guard let connection else { return }
             do {
-                try await Hub.send(connection.changeAssistant(changes))
+                try await Box.send(connection.change(changes))
                 problem = nil
             } catch {
                 await loadAbout()
@@ -255,8 +333,7 @@ final class Assistant: ObservableObject {
 
     private func text(_ error: Error) -> String {
         switch error {
-        case HubError.answer where feed == nil: "He isn't answering yet. The box has to let the app in first."
-        case let error as HubError: error.localizedDescription
+        case let error as BoxError: error.localizedDescription
         case is DecodingError: "He gave an answer this version of the app can't read."
         default: "He isn't answering. \(error.localizedDescription)"
         }

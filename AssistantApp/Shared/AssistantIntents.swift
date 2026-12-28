@@ -5,20 +5,22 @@ struct PressAssistant: LiveActivityIntent {
     static let title: LocalizedStringResource = "Press a button of the assistant"
     static let isDiscoverable = false
 
+    /// Empty for a button under an answer in the talk.
     @Parameter(title: "Card") var card: String
     @Parameter(title: "Button") var button: String
     @Parameter(title: "Undo") var undo: Bool
 
     init() {}
-    init(card: String, button: AssistantButton, undo: Bool = false) {
-        self.card = card
+    init(card: String?, button: AssistantButton) {
+        self.card = card ?? ""
         self.button = button.id
-        self.undo = undo
+        undo = button.isDone
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET
+        let card = card.isEmpty ? nil : card
         if undo { await Assistant.shared.undo(button, card: card) } else { await Assistant.shared.press(button, card: card) }
         #endif
         return .result()
@@ -33,7 +35,22 @@ struct RefreshAssistant: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET
-        await Assistant.shared.refresh(byHand: true)
+        await Assistant.shared.refresh(appears: true)
+        #endif
+        return .result()
+    }
+}
+
+/// Runs inside the app, which has to be opened to listen.
+struct TalkToAssistant: AppIntent {
+    static let title: LocalizedStringResource = "Talk to the assistant"
+    static let description = IntentDescription("Opens the assistant, listening.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET
+        Router.shared.listens = true
         #endif
         return .result()
     }

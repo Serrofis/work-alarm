@@ -1,5 +1,28 @@
 import SwiftUI
 
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+    }
+}
+
+extension Font {
+    static func manrope(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
+        let name = switch weight {
+        case .bold: "Manrope-Bold"
+        case .semibold: "Manrope-SemiBold"
+        case .regular: "Manrope-Regular"
+        default: "Manrope-Medium"
+        }
+        return .custom(name, size: size, relativeTo: .body)
+    }
+}
+
+extension Date {
+    /// Always 24-hour.
+    var clock: String { formatted(.verbatim("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", timeZone: .current, calendar: .current)) }
+}
+
 /// Him: 14 by 10 squares, drawn without smoothing. In one colour, his eyes are holes.
 struct Creature: View {
     var face = AssistantFace.watch
@@ -97,9 +120,14 @@ struct AssistantPill: View {
     var main = false
     var height: CGFloat = 34
     var size: CGFloat = 14
+    var icon: String?
 
     var body: some View {
-        Text(label).font(.manrope(size, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+        HStack(spacing: 6) {
+            if let icon { Image(systemName: icon).font(.system(size: size * 0.9, weight: .semibold)) }
+            Text(label)
+        }
+        .font(.manrope(size, .bold)).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(main ? look.mainText : look.text)
             .padding(.horizontal, height * 0.46)
             .frame(height: height)
@@ -121,7 +149,7 @@ extension AssistantButton {
 }
 
 enum AssistantLink {
-    static let talk = URL(string: "workalarm://assistant")!
+    static let talk = URL(string: "boxassistant://talk")!
     /// Opens with the microphone on.
-    static let dictate = URL(string: "workalarm://assistant/dictate")!
+    static let dictate = URL(string: "boxassistant://talk/listen")!
 }

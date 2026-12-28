@@ -1,0 +1,96 @@
+name: Build the assistant app
+on:
+  push:
+    branches: [assistant-app]
+    paths: ["AssistantApp/**", "Fonts/**", ".github/workflows/assistant.yml"]
+permissions:
+  contents: write
+defaults:
+  run:
+    working-directory: AssistantApp
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the logic
+        run: swiftc Core/*.swift Tests/main.swift -o /tmp/tests && /tmp/tests
+      - name: Make the project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build without signing
+        run: |
+          xcodebuild -project Assistant.xcodeproj -scheme Assistant -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log || { grep -A3 error: build.log; exit 1; }
+          grep "warning:" build.log | sort -u || true
+      - name: Package
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Assistant.app Payload/
+          # An ad-hoc signature carries the app group, so the tool that really signs the app knows to ask for it.
+          codesign --force --sign - --entitlements Assistant.entitlements Payload/Assistant.app/PlugIns/AssistantWidget.appex
+          codesign --force --sign - --entitlements Assistant.entitlements Payload/Assistant.app
+          zip -qry Assistant.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: ipa, path: AssistantApp/Assistant.ipa, retention-days: 1}
+  test:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the project
+        run: brew install xcodegen && xcodegen generate
+      - name: Start the simulator
+        run: |
+          # Optimised like the real app, with the test hooks left in.
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          echo "device=$device" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$device" -b >/dev/null
+          sleep 45   # A new simulator is busy with itself at first.
+      - name: Test
+        run: |
+          python3 UITests/box.py 2>box.log &
+          set -o pipefail
+          xcodebuild test -project Assistant.xcodeproj -scheme Assistant -configuration Release \
+            -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' > test.log || failed=1
+          grep -E "error:|Test Case|TEST" test.log || true
+          cut -d'"' -f2 box.log | sort | uniq -c
+          if [ -n "$failed" ]; then
+            for report in $(ls -t ~/Library/Logs/DiagnosticReports/Assistant*.ips 2>/dev/null | head -2); do
+              echo "error: CRASH $report"
+              tail -n +2 "$report" | jq -r '"error: \(.exception) \(.termination) \(.asi)", (.threads[] | select(.triggered) | .frames[:25][] | "error:   \(.symbol // .imageOffset) \(.sourceFile // ""):\(.sourceLine // "")")'
+            done
+            tail -40 test.log
+            exit 1
+          fi
+      - name: Take screenshots
+        if: always()
+        run: |
+          for page in black red talk sent about; do
+            xcrun simctl launch --terminate-running-process "$device" com.serrofis.assistant -demo -page $page
+            sleep 5
+            xcrun simctl io "$device" screenshot /tmp/assistant-page-$page.png
+          done
+      - name: Keep the pictures
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip -qj pictures.zip /tmp/assistant-*.png
+          gh release create "assistant-pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_REF_NAME" --title "Assistant test pictures $GITHUB_RUN_NUMBER" --notes "" pictures.zip
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {merge-multiple: true}
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "assistant-$GITHUB_RUN_NUMBER" --prerelease Assistant.ipa --target "$GITHUB_REF_NAME" --title "Assistant $GITHUB_RUN_NUMBER" --notes "Unsigned. Install it with Sideloadly."
