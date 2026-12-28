@@ -45,7 +45,7 @@ struct TimerBlock: View {
                     Text("Time's up").font(.manrope(14, .bold)).foregroundStyle(CardColors.timer.accent)
                 }
             } else {
-                TimerText(timer: timer, now: now, size: height > 60 ? 29 : 23)
+                TimerText(timer: timer, now: now, size: height > 70 ? 29 : height > 60 ? 26 : 23)
             }
             TimerButtons(timer: timer, now: now, size: height > 60 ? 42 : low ? 29 : 36)
         }
