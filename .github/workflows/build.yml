@@ -40,9 +40,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # On two kinds of Mac, because GitHub often has none free of one kind.
           - {name: cards, mac: macos-26, tests: testConnectingShowsTheCalendar}
-          - {name: lists, mac: macos-15, tests: testHandStartedCards testRingtone testTimerRings, hub: still}
+          - {name: lists, mac: macos-26, tests: testHandStartedCards testRingtone testTimerRings, hub: still}
     steps:
       - uses: actions/checkout@v4
       - name: Choose Xcode 26
@@ -56,7 +55,7 @@ jobs:
         run: |
           # Optimised like the real app, with the test hooks left in.
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | startswith("iPhone 17"))][0].udid')
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key | split("iOS-")[1] // "0" | split("-") | map(tonumber? // 0))[] | .value[] | select(.name | startswith("iPhone 17"))][-1].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
           sleep 45   # A new simulator is busy with itself at first.
@@ -102,7 +101,7 @@ jobs:
         run: |
           # Optimised like the real app, with the test hooks left in.
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | startswith("iPhone 17"))][0].udid')
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key | split("iOS-")[1] // "0" | split("-") | map(tonumber? // 0))[] | .value[] | select(.name | startswith("iPhone 17"))][-1].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
           sleep 45   # A new simulator is busy with itself at first.
