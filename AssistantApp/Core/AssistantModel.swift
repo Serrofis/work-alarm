@@ -285,7 +285,21 @@ struct AssistantReply: Decodable {
     /// All of them, when the talk changed what is on the live card.
     var cards: [AssistantCard]?
     var show: [String]?
-    enum CodingKeys: String, CodingKey { case reply, card, cards, show, wish = "do" }
+
+    private struct Changes: Decodable {
+        var cards: [AssistantCard]?
+        var show: [String]?
+    }
+    enum CodingKeys: String, CodingKey { case reply, card, wish = "do" }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        reply = try values.decodeIfPresent(AssistantMessage.self, forKey: .reply)
+        card = try values.decodeIfPresent(AssistantCard.self, forKey: .card)
+        wish = try values.decodeIfPresent(AssistantWish.self, forKey: .wish)
+        let changes = try values.decodeIfPresent(Changes.self, forKey: .reply)
+        cards = changes?.cards
+        show = changes?.show
+    }
 }
 
 /// One line of the talk.

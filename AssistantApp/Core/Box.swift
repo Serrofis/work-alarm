@@ -59,7 +59,7 @@ struct Connection: Codable, Equatable {
     /// Starts a new conversation.
     var forgetTalk: URLRequest { assistant("DELETE", "talk") }
     /// He may search the web first.
-    func say(_ text: String) -> URLRequest { assistant("POST", "talk", body: ["text": text], timeout: 90) }
+    func say(_ text: String) -> URLRequest { assistant("POST", "talk", body: ["text": text], timeout: 95) }
     func change(_ changes: [String: Any]) -> URLRequest { assistant("PUT", "about", body: changes) }
 
     /// The box answers within 20 seconds, with "working" when he isn't done by then.

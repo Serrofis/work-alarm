@@ -46,7 +46,7 @@ def answer(method, part, sent):
             reply.update(text="It is on your live card.", short="It is on your live card.")
             more = {"cards": CARDS, "show": feed()["show"]}
         TALK.extend([{"n": 1, "at": ms(), "who": "serr", "text": sent["text"]}, {"n": 2, "at": ms(), "who": "him", **reply}])
-        return 200, {"reply": reply, **more}
+        return 200, {"reply": {**reply, **more}}
     button = sent["button"]
     if button == "find":
         EVENING.update(state="answered", answer=ANSWER)

@@ -73,8 +73,8 @@ for when in [nil, "soon", "2026-13-01", "2026-02-30", "2026-12-29T25:00", "2026-
 // The talk.
 let line = box(AssistantMessage.self, #"{"n":1,"at":1798542360000,"who":"serr","text":"hi"}"#)
 check(line?.mine == true && line?.answer.text == "hi", "a line of the talk")
-let talked = box(AssistantReply.self, #"{"reply":{"label":"","text":"Long answer.","short":"Short.","rows":[],"buttons":[],"sources":[]},"cards":[],"show":[]}"#)
-check(talked?.reply?.answer.short == "Short." && talked?.cards == [], "a reply with a short form and new cards")
+let talked = box(AssistantReply.self, #"{"reply":{"label":"","text":"Long answer.","short":"Short.","rows":[],"buttons":[],"sources":[],"cards":[{"id":"p","at":1798539526223,"until":1798562700000,"topic":"pinned","state":"open","label":"Departs 18:40","title":"Train","detail":"","why":"You asked for it.","pinned":true,"countTo":1798562400000,"buttons":[{"id":"c2","kind":"dismiss","label":"Done"}]}],"show":["p"]}}"#)
+check(talked?.reply?.answer.short == "Short." && talked?.cards?.first?.pinned == true && talked?.show == ["p"], "a reply with a short form and new cards")
 check(box(AssistantReply.self, #"{"reply":{"text":"Hi."}}"#)?.cards == nil, "and without")
 let before = box(AssistantAbout.self, #"{"tell":["films"],"never":[],"read":{"sleep":true,"mail":false},"quiet":true,"perDay":5,"claudeMax":120,"style":"black","names":[]}"#)!
 var after = before
