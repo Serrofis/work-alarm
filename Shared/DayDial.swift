@@ -29,8 +29,8 @@ struct DayDial: View {
                 Canvas { context, canvas in
                     let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
                     func point(_ fraction: Double, _ distance: CGFloat) -> CGPoint {
-                        let angle = fraction * 2 * .pi
-                        return CGPoint(x: center.x + distance * sin(angle), y: center.y - distance * cos(angle))
+                        let angle = CGFloat(fraction * 2 * .pi), across: CGFloat = sin(angle), up: CGFloat = cos(angle)
+                        return CGPoint(x: center.x + distance * across, y: center.y - distance * up)
                     }
                     func tick(_ fraction: Double, _ from: CGFloat, _ to: CGFloat, _ color: Color, _ width: CGFloat) {
                         var path = Path()
