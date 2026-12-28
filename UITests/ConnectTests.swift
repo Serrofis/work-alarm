@@ -125,6 +125,7 @@ final class ConnectTests: XCTestCase {
         app.tabBars.buttons["Alarms"].tap()
         tapWhenFound(app.buttons["Laundry 60 min"].firstMatch)
         XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 30), "The timer didn't start")
+        sleep(3)   // iOS only takes a new live card while the app is in front, and nobody locks an iPhone in the same second.
         wake()
         shows("Laundry", within: 20, "lock-timer")
         lightUp()
