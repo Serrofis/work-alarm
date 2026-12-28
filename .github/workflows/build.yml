@@ -46,7 +46,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Choose Xcode 26
-        run: [ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || sudo xcode-select -s /Applications/Xcode_26.3.app
+        run: |
+          [ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Make the project
         run: |
           brew install xcodegen
@@ -91,7 +92,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Choose Xcode 26
-        run: [ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || sudo xcode-select -s /Applications/Xcode_26.3.app
+        run: |
+          [ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Make the project
         run: |
           brew install xcodegen
