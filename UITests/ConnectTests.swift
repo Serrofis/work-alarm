@@ -70,9 +70,11 @@ final class ConnectTests: XCTestCase {
         app.tabBars.buttons["Day"].tap()
         app.scrollViews.firstMatch.swipeDown()   // Syncs.
         XCTAssertTrue(app.staticTexts["Card event"].firstMatch.waitForExistence(timeout: 20), "The new event didn't arrive")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Standup'")).firstMatch.exists, "The hidden event is in the calendar")
         sleep(3)
         wake()
         for part in ["Work starts in", "Card event in", "Later event in"] { shows(part, within: 5, "lock-together") }
+        XCTAssertFalse(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Standup'")).firstMatch.exists, "The hidden event is on the live card")
         XCTAssertFalse(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Show less'")).firstMatch.exists, "The cards are piled up")
         let cards = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Work starts in'")).count
         print("TIMING places that say Work starts in: \(cards)")
