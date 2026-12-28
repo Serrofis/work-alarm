@@ -71,7 +71,7 @@ jobs:
               tail -n +2 "$report" | jq -r '"error: \(.exception) \(.termination) \(.asi)", (.threads[] | select(.triggered) | .frames[:25][] | "error:   \(.symbol // .imageOffset) \(.sourceFile // ""):\(.sourceLine // "")")'
             done
             tail -40 test.log
-            xcrun simctl spawn "$device" log show --last 6m --style compact --predicate 'process == "Assistant" OR (process == "liveactivitiesd" AND eventMessage CONTAINS "serrofis")' | grep -v -i "networking\|cfnetwork\|\[com.apple.network" | cut -c1-260 | tail -250
+            xcrun simctl spawn "$device" log show --last 5m --style compact --predicate '(process == "AssistantWidget" AND messageType >= 16) OR (process IN {"liveactivitiesd","chronod","SpringBoard"} AND eventMessage CONTAINS "serrofis.assistant" AND messageType >= 16) OR (process == "Assistant" AND eventMessage CONTAINS "ctivity")' | grep -v -i "networking\|cfnetwork\|\[com.apple.network" | cut -c1-260 | tail -150
             exit 1
           fi
       - name: Take screenshots

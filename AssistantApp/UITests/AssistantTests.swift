@@ -112,13 +112,12 @@ final class AssistantTests: XCTestCase {
         XCTAssertTrue(found, "Not on the Lock Screen: \(text)")
     }
 
-    /// The side button switches the screen on or off, so it is pressed until the card shows.
+    /// The side button dims the screen, and lights it up again. A dimmed one shows the card as it was.
     @MainActor
     private func wake() {
-        for _ in 0..<4 {
+        for _ in 0..<2 {
             XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
             sleep(3)
-            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Talk' OR label == 'Looking'")).firstMatch.exists { return }
         }
     }
 
