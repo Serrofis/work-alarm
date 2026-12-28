@@ -60,7 +60,7 @@ struct AssistantGallery: View {
         let reply = LiveCard.Reply(asked: "how long do I boil an egg?", text: "Six minutes for a soft yolk, nine for a firm one. Start counting when the water boils again.", at: now)
         let train = AssistantCard(id: "train", at: now, title: "Train", buttons: [AssistantButton(id: "x", kind: "dismiss", label: "Done")], pinned: true, countTo: now.addingTimeInterval(2520))
         let parking = AssistantCard(id: "car", at: now, title: "Parking B12", detail: "Level 2, near the lift", buttons: [AssistantButton(id: "y", kind: "dismiss", label: "Done")], pinned: true)
-        let cards = [LiveCard(style: style, now: now), LiveCard(style: style, asked: "how long do I boil an egg?", askedAt: now, now: now), LiveCard(style: style, reply: reply, things: [parking], now: now),
+        let cards = [LiveCard(style: style, now: now), LiveCard(style: style, asked: "how long do I boil an egg?", askedAt: now, now: now), LiveCard(style: style, reply: reply, things: [train], now: now),
                      LiveCard(style: style, things: [train, parking], now: now), LiveCard(style: style, things: [things[0], train], now: now), LiveCard(style: style, things: [things[1], parking], now: now)]
         VStack(spacing: 14) {
             LazyVGrid(columns: [GridItem(.fixed(347)), GridItem(.fixed(347))], spacing: 14) {

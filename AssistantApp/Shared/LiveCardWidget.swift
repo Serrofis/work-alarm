@@ -267,7 +267,7 @@ private struct ThingLine: View {
         HStack(spacing: 11) {
             let layout = oneLine ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 9)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             layout {
-                if oneLine && !hidesNames { CardHeadline(card: card, now: now, size: 14.5, color: look.headline).fixedSize(horizontal: card.countTo != nil, vertical: false).layoutPriority(1) }
+                if oneLine && !hidesNames { CardHeadline(card: card, now: now, size: 14.5, color: look.headline).frame(width: card.countTo == nil ? nil : 66, alignment: .leading).layoutPriority(1) }   // A countdown has no size of its own, and asking for it leaves the whole card empty.
                 Text(hidesNames ? "One more thing" : card.smallLine).font(.manrope(12, .semibold)).foregroundStyle(look.muted)
                 if !oneLine && !hidesNames { CardHeadline(card: card, now: now, size: 15.5, color: look.headline) }
             }
