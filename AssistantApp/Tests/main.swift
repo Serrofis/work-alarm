@@ -99,5 +99,7 @@ check(press.httpMethod == "POST" && body?["button"] as? String == "51" && body?[
 check(link!.remove("a/b", isEvent: true).url?.absoluteString.hasSuffix("/api/cal/calendars/personal/events/a%2Fb") == true, "names are escaped")
 check(link!.add(AssistantWish(type: "mail", title: "x", when: nil)) == nil, "only tasks and events are added")
 
+check(LiveCard.height(of: .reply(reply), alone: true) <= 160, "an answer alone may be taller")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

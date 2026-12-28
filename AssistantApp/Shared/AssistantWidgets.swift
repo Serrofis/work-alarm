@@ -168,7 +168,6 @@ struct AssistantWidgetView: View {
             } else {
                 big(first, look)
             }
-            Spacer(minLength: 0)
             ForEach(cards.filter { $0.id != first?.id }.prefix(first?.shownAnswer == nil ? 3 : 2)) { row($0, look) }
         }
         .padding(EdgeInsets(top: 15, leading: 16, bottom: 9, trailing: 16))
@@ -182,6 +181,7 @@ struct AssistantWidgetView: View {
             Text(card?.headline ?? entry.empty)
                 .font(.manrope(entry.feed == nil ? 17 : 29, .bold)).foregroundStyle(look.headline).lineLimit(entry.feed == nil ? 5 : 2).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+            Spacer(minLength: 0)
             HStack(spacing: 7) {
                 if let card, card.state == .open, let button = card.buttons.first { press(button, card, look, main: true) }
                 Link(destination: AssistantLink.talk) { AssistantPill(label: "Talk", look: look, main: card?.buttons.isEmpty ?? true) }
@@ -208,6 +208,7 @@ struct AssistantWidgetView: View {
                     }
                 }
             }
+            Spacer(minLength: 0)
             HStack(spacing: 7) {
                 ForEach(answer.buttons.prefix(1)) { press($0, card, look, main: true) }
                 Link(destination: AssistantLink.talk) { AssistantPill(label: "Talk", look: look, main: answer.buttons.isEmpty && answer.rows.isEmpty) }

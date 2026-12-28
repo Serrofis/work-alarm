@@ -90,7 +90,9 @@ final class AssistantTests: XCTestCase {
 
     @MainActor
     private func reopen(_ app: XCUIApplication) {
+        let from = Date()
         app.activate()
+        print("TIMING back in the app after \(Date().timeIntervalSince(from)) s")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
     }
 
@@ -114,7 +116,7 @@ final class AssistantTests: XCTestCase {
         for _ in 0..<4 {
             XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
             sleep(3)
-            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Talk'")).firstMatch.exists { return }
+            if springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'Talk' OR label == 'Looking'")).firstMatch.exists { return }
         }
     }
 

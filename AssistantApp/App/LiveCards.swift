@@ -8,25 +8,31 @@ final class LiveCards {
 
     private(set) var problem: String?
     private var running: Task<Void, Never>?
+    /// The newest card, which iOS lists only a moment after it was added.
+    private var newest: Activity<LiveCardAttributes>?
 
     /// One after another, so that two changes can't make two cards.
-    /// - Parameter appears: a card may be added. Otherwise one that was swiped away stays away.
-    func update(appears: Bool = false) async {
+    /// - Parameters:
+    ///   - appears: a card may be added. Otherwise one that was swiped away stays away.
+    ///   - again: sends what the card should already say, because iOS can lose a change that comes right after another.
+    func update(appears: Bool = false, again: Bool = false) async {
         let previous = running
         let task = Task {
             await previous?.value
-            await match(appears: appears)
+            await match(appears: appears, again: again)
         }
         running = task
         await task.value
     }
 
-    private func match(appears: Bool) async {
+    private func match(appears: Bool, again: Bool) async {
         let all = Activity<LiveCardAttributes>.activities
         let live = all.filter { $0.activityState == .active || $0.activityState == .stale }
-        let current = live.max { $0.attributes.opens < $1.attributes.opens }
+        if let state = newest?.activityState, state == .ended || state == .dismissed { newest = nil }
+        let current = newest ?? live.max { $0.attributes.opens < $1.attributes.opens }
         let assistant = Assistant.shared
         guard assistant.showsLiveCard, assistant.connection != nil else {
+            newest = nil
             for card in all { await card.end(nil, dismissalPolicy: .immediate) }
             return
         }
@@ -38,6 +44,7 @@ final class LiveCards {
         if appears, current.map({ $0.attributes.opens < .now.addingTimeInterval(-4 * 3600) }) ?? true {
             do {
                 let new = try Activity.request(attributes: LiveCardAttributes(opens: .now), content: content, pushType: nil)
+                newest = new
                 for old in all where old.id != new.id { await old.end(nil, dismissalPolicy: .immediate) }
                 return
             } catch ActivityAuthorizationError.visibility {
@@ -46,6 +53,6 @@ final class LiveCards {
                 problem = "The live card couldn't be set. \(error.localizedDescription)"
             }
         }
-        if let current, current.content.state != card { await current.update(content) }
+        if let current, again || current.content.state != card { await current.update(content) }
     }
 }

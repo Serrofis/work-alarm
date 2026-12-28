@@ -55,7 +55,7 @@ jobs:
           xcodebuild test -project Assistant.xcodeproj -scheme Assistant -configuration Release \
             -destination "id=$device" -derivedDataPath build-sim ARCHS=arm64 \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' > test.log || failed=1
-          grep -E "error:|Test Case|TEST" test.log || true
+          grep -E "error:|TIMING|Test Case|TEST" test.log || true
           cut -d'"' -f2 box.log | sort | uniq -c
           if [ -n "$failed" ]; then
             for report in $(ls -t ~/Library/Logs/DiagnosticReports/Assistant*.ips 2>/dev/null | head -2); do
@@ -63,6 +63,7 @@ jobs:
               tail -n +2 "$report" | jq -r '"error: \(.exception) \(.termination) \(.asi)", (.threads[] | select(.triggered) | .frames[:25][] | "error:   \(.symbol // .imageOffset) \(.sourceFile // ""):\(.sourceLine // "")")'
             done
             tail -40 test.log
+            xcrun simctl spawn "$device" log show --last 6m --style compact --predicate 'process == "Assistant" OR (process == "liveactivitiesd" AND eventMessage CONTAINS "serrofis")' | grep -v -i "networking\|cfnetwork\|\[com.apple.network" | cut -c1-260 | tail -250
             exit 1
           fi
       - name: Take screenshots
@@ -70,7 +71,7 @@ jobs:
         run: |
           for page in black red talk sent about; do
             xcrun simctl launch --terminate-running-process "$device" com.serrofis.assistant -demo -page $page
-            sleep 5
+            sleep 9
             xcrun simctl io "$device" screenshot /tmp/assistant-page-$page.png
           done
       - name: Keep the pictures

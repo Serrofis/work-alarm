@@ -251,6 +251,8 @@ final class Assistant: ObservableObject {
             asked = nil
             await LiveCards.shared.update()
         }
+        try? await Task.sleep(for: .seconds(2))
+        await LiveCards.shared.update(again: true)
         UIApplication.shared.endBackgroundTask(waiting)
     }
 

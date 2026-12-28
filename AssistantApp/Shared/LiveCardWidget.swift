@@ -54,7 +54,8 @@ struct LiveCardView: View {
     private var look: AssistantLook { card.style.look }
 
     var body: some View {
-        let now = card.now(changed: changed), main = card.main(at: now), height = LiveCard.height(of: main)
+        let now = card.now(changed: changed), main = card.main(at: now), second = card.second(at: now)
+        let height = LiveCard.height(of: main, alone: second == nil)
         VStack(spacing: Self.gap) {
             Group {
                 switch main {
@@ -65,8 +66,8 @@ struct LiveCardView: View {
                 }
             }
             .block(look, height)
-            if let second = card.second(at: now) {
-                ThingLine(card: second, look: look, hidesNames: card.hidesNames, now: now).block(look, min(62, Self.full - Self.gap - height))
+            if let second {
+                ThingLine(card: second, look: look, hidesNames: card.hidesNames, now: now, oneLine: height > 100).block(look, min(62, Self.full - Self.gap - height))
             }
         }
         .dynamicTypeSize(.large)
@@ -110,7 +111,7 @@ struct LiveCardView: View {
             } else {
                 Text(reply.asked).font(.manrope(12.5, .semibold)).foregroundStyle(look.muted).lineLimit(1)
                 Link(destination: AssistantLink.talk) {
-                    Text(reply.text).font(.manrope(14.5, .semibold)).foregroundStyle(look.text).lineLimit(3).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Text(reply.text).font(.manrope(14.5, .semibold)).foregroundStyle(look.text).lineLimit(5).minimumScaleFactor(0.78).multilineTextAlignment(.leading)
                 }
             }
             Spacer(minLength: 2)
@@ -122,7 +123,7 @@ struct LiveCardView: View {
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         }
-        .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 82))
+        .padding(EdgeInsets(top: 7, leading: 14, bottom: 9, trailing: 82))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .bottomTrailing) { him(.report) }
     }
@@ -260,17 +261,20 @@ private struct ThingLine: View {
     var look: AssistantLook
     var hidesNames: Bool
     var now: Date
+    var oneLine: Bool
 
     var body: some View {
         HStack(spacing: 11) {
-            VStack(alignment: .leading, spacing: 0) {
+            let layout = oneLine ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 9)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            layout {
+                if oneLine && !hidesNames { CardHeadline(card: card, now: now, size: 14.5, color: look.headline).fixedSize(horizontal: card.countTo != nil, vertical: false).layoutPriority(1) }
                 Text(hidesNames ? "One more thing" : card.smallLine).font(.manrope(12, .semibold)).foregroundStyle(look.muted)
-                if !hidesNames { CardHeadline(card: card, now: now, size: 15.5, color: look.headline) }
+                if !oneLine && !hidesNames { CardHeadline(card: card, now: now, size: 15.5, color: look.headline) }
             }
             .lineLimit(1).minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity, alignment: .leading)
             if !hidesNames, card.state != .working, let button = card.buttons.first {
-                PressButton(card: card, button: button) { CardCircle(image: $0 ? "arrow.uturn.backward" : button.symbol, size: 32, look: look, main: false) }
+                PressButton(card: card, button: button) { CardCircle(image: $0 ? "arrow.uturn.backward" : button.symbol, size: oneLine ? 27 : 32, look: look, main: false) }
             }
         }
         .padding(.horizontal, 14)

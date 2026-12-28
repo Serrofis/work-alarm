@@ -46,10 +46,10 @@ struct LiveCard: Codable, Hashable {
     }
 
     /// Of the 160 points iOS gives a card.
-    static func height(of main: Main) -> CGFloat {
+    static func height(of main: Main, alone: Bool = false) -> CGFloat {
         switch main {
         case .home, .thinking: 94
-        case .reply: 118
+        case .reply: alone ? 150 : 118
         case let .thing(card): card.shownAnswer == nil ? 94 : 118
         }
     }
