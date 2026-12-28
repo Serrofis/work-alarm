@@ -47,6 +47,7 @@ actor WidgetSource {
         var (next, problems) = await Hub.read(access.connection, window, after: old ?? Snapshot(saved: .distantPast))
         guard next.saved != .distantPast else { return Reading(problem: problems.first, readsHub: true) }
         next.hidden = access.hidden
+        next.hiddenNames = access.hiddenNames
         next.theme = access.theme
         next.hidesNames = access.hidesNames
         next.alarms = AlarmPlanner.alarms(for: next.shifts, leads: access.leads, skipping: access.skipped, off: access.alarmsOff, now: .now)

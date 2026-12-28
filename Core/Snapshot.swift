@@ -17,6 +17,8 @@ struct Snapshot: Codable, Equatable {
     var front: FrontPage? = nil
     /// Calendars switched off in the settings, for the widgets.
     var hidden: Set<String>? = nil
+    /// Names of events to leave out. Nil is the usual ones.
+    var hiddenNames: [String]? = nil
     var theme: Theme? = nil
     /// Whether the Lock Screen leaves out what events and tasks are called.
     var hidesNames: Bool? = nil
@@ -34,7 +36,7 @@ struct Snapshot: Codable, Equatable {
 
     func withoutHidden() -> Snapshot {
         var copy = self
-        if let hidden { copy.events.removeAll { hidden.contains($0.calendarID) } }
+        copy.events = events.shown(hiding: hidden ?? [], names: hiddenNames)
         return copy
     }
 

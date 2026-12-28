@@ -53,6 +53,15 @@ struct SettingsView: View {
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    @State private var newName = ""
+
+    private var hiddenNames: [String] { store.settings.hiddenNames ?? HiddenEvents.usual }
+
+    private func hideNew() {
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty, !hiddenNames.contains(name) { store.settings.hiddenNames = hiddenNames + [name] }
+        newName = ""
+    }
 
     var body: some View {
         NavigationStack {
@@ -75,6 +84,19 @@ struct SettingsView: View {
                             }))
                     }
                     if store.snapshot.calendars.isEmpty { Text("Not connected yet").foregroundStyle(palette.muted) }
+                }
+                Section {
+                    ForEach(hiddenNames, id: \.self) { name in
+                        LabeledContent(name) {
+                            Button("Show \(name) again", systemImage: "minus.circle") { store.settings.hiddenNames = hiddenNames.filter { $0 != name } }
+                                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                        }
+                    }
+                    TextField("Add a name", text: $newName).submitLabel(.done).onSubmit(hideNew)
+                } header: {
+                    Text("Hidden events")
+                } footer: {
+                    Text("Events with all these words in their name don't show in the calendar, on the live card or in widgets, and don't remind you. They stay in your calendar.")
                 }
                 Section {
                     Picker("Before events", selection: $store.settings.reminders.eventMinutes) {

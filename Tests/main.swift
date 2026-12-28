@@ -329,5 +329,18 @@ for line in [#"{"n":1,"at":1798448777300,"who":"serr","text":"hello"}"#, #"{"n":
 let realAbout = box(AssistantAbout.self, #"{"tell":[],"never":[],"read":{"calendar":true,"weather":true,"sleep":true,"media":true,"box":true,"news":true,"notes":false,"mail":false},"quiet":true,"perDay":20,"claudeMax":60,"style":"black","names":["a","b"]}"#)
 check(realAbout?.perDay == 20 && realAbout?.claudeMax == 60 && realAbout?.quiet == true, "real settings")
 
+// Events hidden by name.
+for title in ["Live Ops Standup", "LiveOps Daily Stand-up", "live-ops stand up (weekly notes)"] { check(HiddenEvents.hides(nil, title), "hides \(title)") }
+for title in ["Live concert", "Ops review", "Stand-up comedy", ""] { check(!HiddenEvents.hides(nil, title), "still shows \(title)") }
+check(!HiddenEvents.hides([], "Live Ops Standup") && !HiddenEvents.hides([" - "], "Dinner"), "an empty list or name hides nothing")
+func named(_ title: String, notes: String = "") -> CalendarEvent {
+    CalendarEvent(eventID: title, calendarID: "g1:x", title: title, location: "", notes: notes, start: soon, end: later, isAllDay: false, isRepeating: true)
+}
+let daily = [named("Live Ops Standup"), named("Dinner"), named("Live Ops Standup", notes: "From EM Shifts sheet")]
+check(daily.shown(hiding: [], names: nil).count == 2 && daily.shown(hiding: ["g1:x"], names: []).isEmpty, "shifts are never hidden by name")
+var withDaily = Snapshot(saved: soon)
+withDaily.events = Array(daily.prefix(2))
+check(withDaily.withoutHidden().events.map(\.title) == ["Dinner"], "widgets leave it out, also with an older key")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -118,9 +118,9 @@ def move_shift():
 
 
 def add_events():
-    """One that starts 80 seconds after the app reads it, and one for later."""
+    """One that starts 80 seconds after the app reads it, one for later, and a daily one between them that the app hides."""
     now = datetime.now().astimezone()
-    for name, start in [("Card event", now + timedelta(seconds=80)), ("Later event", now + timedelta(hours=2))]:
+    for name, start in [("Card event", now + timedelta(seconds=80)), ("Live Ops Standup", now + timedelta(minutes=20)), ("Later event", now + timedelta(hours=2))]:
         EVENTS["together"].append({"id": name, "status": "confirmed", "summary": name, "location": "Home",
                                    "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
 

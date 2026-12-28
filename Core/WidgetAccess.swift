@@ -9,6 +9,7 @@ struct WidgetAccess: Codable, Equatable {
     var alarmsOff: Set<Date>
     var theme: Theme?
     var hidesNames: Bool?
+    var hiddenNames: [String]?
 
     /// The key as text, to copy from the app into a widget.
     var code: String { ((try? JSONEncoder().encode(self)) ?? Data()).base64EncodedString() }

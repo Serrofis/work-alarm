@@ -59,6 +59,12 @@ struct EventEditor: View {
                     }
                     .onChange(of: reminder) { store.settings.reminders.own[event.id] = reminder }
                 }
+                if let event, !event.isRota, !event.title.isEmpty {
+                    Button("Hide all events with this name", systemImage: "eye.slash") {
+                        store.settings.hiddenNames = (store.settings.hiddenNames ?? HiddenEvents.usual) + [event.title]
+                        dismiss()
+                    }
+                }
                 if event != nil && locked == nil {
                     Button("Delete event", role: .destructive) { confirming = true }
                 }

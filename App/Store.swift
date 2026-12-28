@@ -16,6 +16,8 @@ struct Settings: Codable, Equatable {
     var hidesNames: Bool?
     /// Hours of sleep before work, for the wind-down card. Nil counts as eight, and 0 is no card.
     var sleepHours: Double?
+    /// Names of events to leave out everywhere. Nil is the usual ones.
+    var hiddenNames: [String]?
 }
 
 @MainActor
@@ -37,7 +39,7 @@ final class Store: ObservableObject {
     @Published var settings: Settings {
         didSet {
             guard settings != oldValue else { return }
-            if settings.hiddenCalendars != oldValue.hiddenCalendars { sortOutEvents() }
+            if settings.hiddenCalendars != oldValue.hiddenCalendars || settings.hiddenNames != oldValue.hiddenNames { sortOutEvents() }
             defaults.set(try? JSONEncoder().encode(settings), forKey: "settings")
             Task { await applyLocally() }
         }
@@ -77,14 +79,15 @@ final class Store: ObservableObject {
     // MARK: What the screens show
 
     private func sortOutEvents() {
-        events = Day.withoutDoubles(snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, calendar)
+        events = Day.withoutDoubles(snapshot.events.shown(hiding: settings.hiddenCalendars, names: settings.hiddenNames), calendar)
         daysOff = Day.daysOff(snapshot.events, calendar)
     }
     var nextShift: Shift? { snapshot.nextShift(after: .now) }
 
     var widgetAccess: WidgetAccess? {
         connection.map {
-            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, theme: settings.theme, hidesNames: settings.hidesNames)
+            WidgetAccess(connection: $0, hidden: settings.hiddenCalendars, leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff, theme: settings.theme, hidesNames: settings.hidesNames,
+                         hiddenNames: settings.hiddenNames)
         }
     }
 
@@ -182,7 +185,7 @@ final class Store: ObservableObject {
     var cards: [EventCard] {
         guard settings.liveCards ?? true else { return [] }
         let rain = snapshot.front?.fresh(at: .now, calendar).weather?.rainFrom.flatMap(Day.instant)
-        return CardPlanner.plan(events: snapshot.events.filter { !settings.hiddenCalendars.contains($0.calendarID) }, shifts: snapshot.shifts,
+        return CardPlanner.plan(events: snapshot.events.shown(hiding: settings.hiddenCalendars, names: settings.hiddenNames), shifts: snapshot.shifts,
                                 leads: settings.leads, skipped: settings.skipped, alarmsOff: settings.alarmsOff,
                                 sleepHours: settings.sleepHours == 0 ? nil : settings.sleepHours ?? 8, hidesNames: settings.hidesNames ?? false,
                                 rainFrom: rain, now: .now, calendar)
@@ -203,6 +206,7 @@ final class Store: ObservableObject {
         }
         await Notifier.apply(ReminderPlanner.plan(events: events, tasks: snapshot.tasks, settings: settings.reminders, now: .now, calendar))
         take(\.hidden, settings.hiddenCalendars)
+        take(\.hiddenNames, settings.hiddenNames)
         take(\.theme, settings.theme)
         take(\.hidesNames, settings.hidesNames)
         if let problem = await Boards.shared.update() { problems.append(problem) }
