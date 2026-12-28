@@ -312,5 +312,22 @@ check(!again.looksLike(board), "a ticked task does")
 let trip = EventDraft(title: "Trip", start: clock(24, 9), end: clock(25, 9), isAllDay: true).event(id: "x", athens)
 check(trip.start == clock(24, 0) && trip.end == clock(26, 0), "a new all-day event shows on its own days")
 
+
+// Answers written by the box's own code, with made-up texts.
+func box<T: Decodable>(_ type: T.Type, _ text: String) -> T? { try? JSONDecoder().decode(type, from: Data(text.utf8)) }
+let quiet = box(AssistantFeed.self, #"{"at":1798448742628,"looked":1798445190799,"face":"watch","style":"black","cards":[],"used":{"today":7,"max":60}}"#)
+check(quiet?.cards.isEmpty == true && quiet?.face == .watch, "nothing to say is a normal answer")
+let oneCard = box(AssistantFeed.self, #"{"at":1798445003000,"looked":1798445000000,"face":"report","style":"black","cards":[{"label":"Tonight","title":"Made-up card","detail":"Made-up detail","why":"Made-up reason","buttons":[{"id":"8db02e01","kind":"lookup","label":"Look it up","question":"A made-up public question"},{"id":"174affd4","kind":"event","label":"Add it","title":"Made-up event","when":"2026-12-29T20:00"}],"id":"b2e46891-839","at":1798448777297,"until":1798570800000,"topic":"made up","state":"open"}],"used":{"today":1,"max":120}}"#)
+check(oneCard?.cards.first?.buttons.map(\.label) == ["Look it up", "Add it"], "a real card")
+let added = box(AssistantReply.self, #"{"card":{"label":"Tonight","title":"Made-up card","detail":"Made-up detail","why":"Made-up reason","buttons":[{"id":"174affd4","kind":"event","label":"Add it","title":"Made-up event","when":"2026-12-29T20:00","done":true}],"answered":true,"answer":{"label":"Found","text":"Made-up answer.","rows":[{"title":"Row one","detail":"20:00","add":{"id":"eb82e8ad","kind":"task","label":"Add","title":"Made-up task","when":"2026-12-29"}},{"title":"Row two","detail":"","add":null}],"buttons":[{"id":"bc185698","kind":"dismiss","label":"Done"}],"sources":["https://example.com/a"]},"id":"b2e46891-839","at":1798448777297,"until":1798570800000,"topic":"made up","state":"answered"},"do":{"type":"event","title":"Made-up event","when":"2026-12-29T20:00"}}"#)
+check(added?.card?.shownAnswer?.rows.count == 2 && added?.card?.button("174affd4")?.done == true && added?.wish?.event(AssistantWish.calendar) != nil, "a real press that adds an event")
+let talked = box(AssistantReply.self, #"{"reply":{"label":"","text":"Made-up reply.","rows":[],"buttons":[{"id":"4ee0b89e","kind":"think","label":"Think","question":"Made-up"}],"sources":[]}}"#)
+check(talked?.reply != nil && talked?.card == nil, "a real reply")
+for line in [#"{"n":1,"at":1798448777300,"who":"serr","text":"hello"}"#, #"{"n":2,"at":1798448777301,"who":"him","label":"","text":"Made-up reply.","rows":[],"buttons":[{"id":"4ee0b89e","kind":"think","label":"Think","question":"Made-up"}],"sources":[]}"#] {
+    check(box(AssistantMessage.self, line) != nil, "a real line of talk")
+}
+let realAbout = box(AssistantAbout.self, #"{"tell":[],"never":[],"read":{"calendar":true,"weather":true,"sleep":true,"media":true,"box":true,"news":true,"notes":false,"mail":false},"quiet":true,"perDay":20,"claudeMax":60,"style":"black","names":["a","b"]}"#)
+check(realAbout?.perDay == 20 && realAbout?.claudeMax == 60 && realAbout?.quiet == true, "real settings")
+
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
