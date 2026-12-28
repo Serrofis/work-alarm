@@ -126,7 +126,7 @@ final class ConnectTests: XCTestCase {
         tapWhenFound(app.buttons["Laundry 60 min"].firstMatch)
         XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 30), "The timer didn't start")
         wake()
-        shows("Laundry", within: 5, "lock-timer")
+        shows("Laundry", within: 20, "lock-timer")
         lightUp()
         lockButton("+5 min").tap()
         shows("1:04:", within: 30, "lock-timer-more")

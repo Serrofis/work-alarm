@@ -34,16 +34,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: ipa, path: WorkAlarm.ipa, retention-days: 1}
   test:
-    runs-on: macos-26
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: cards, tests: testConnectingShowsTheCalendar}
-          - {name: lists, tests: testHandStartedCards testRingtone testTimerRings, hub: still}
+          # On two kinds of Mac, because GitHub often has none free of one kind.
+          - {name: cards, mac: macos-26, tests: testConnectingShowsTheCalendar}
+          - {name: lists, mac: macos-15, tests: testHandStartedCards testRingtone testTimerRings, hub: still}
     steps:
       - uses: actions/checkout@v4
+      - name: Choose Xcode 26
+        run: [ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Make the project
         run: |
           brew install xcodegen
@@ -52,7 +55,7 @@ jobs:
         run: |
           # Optimised like the real app, with the test hooks left in.
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | startswith("iPhone 17"))][0].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
           sleep 45   # A new simulator is busy with itself at first.
@@ -83,10 +86,12 @@ jobs:
           gh release create "pictures-$GITHUB_RUN_NUMBER" --prerelease --target "$GITHUB_REF_NAME" --title "Test pictures $GITHUB_RUN_NUMBER" --notes "" 2>/dev/null || true
           gh release upload "pictures-$GITHUB_RUN_NUMBER" "test-${{ matrix.name }}.zip" --clobber || true
   pictures:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Choose Xcode 26
+        run: [ "$(sw_vers -productVersion | cut -d. -f1)" = 26 ] || sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Make the project
         run: |
           brew install xcodegen
@@ -95,7 +100,7 @@ jobs:
         run: |
           # Optimised like the real app, with the test hooks left in.
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" Info.plist
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | startswith("iPhone 17"))][0].udid')
           echo "device=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b >/dev/null
           sleep 45   # A new simulator is busy with itself at first.
