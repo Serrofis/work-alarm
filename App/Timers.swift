@@ -24,7 +24,44 @@ final class Timers: ObservableObject {
 
     private func save(_ value: some Encodable, _ key: String) { UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key) }
 
+    /// What five more minutes turned a timer into. A button on the Lock Screen can still have the old one.
+    private var followers: [UUID: UUID] = [:]
+    private var last: Task<Void, Never>?
+
+    /// One after another, so that Stop right after +5 stops the new one.
+    private func inTurn(_ work: @escaping () async throws -> Void) async throws {
+        let previous = last
+        let task = Task {
+            await previous?.value
+            try await work()
+        }
+        last = Task { _ = try? await task.value }
+        try await task.value
+    }
+
+    private func newest(_ id: UUID) -> UUID {
+        var id = id
+        while let next = followers[id] { id = next }
+        return id
+    }
+
     func start(_ name: String, seconds: TimeInterval) async throws {
+        try await inTurn { _ = try await self.set(name, seconds: seconds) }
+    }
+
+    /// The new one is set first, so a failure can't lose the timer.
+    func addFive(_ shown: BoardTimer) async throws {
+        try await inTurn {
+            let id = self.newest(shown.id)
+            let rings = self.running.first { $0.id == id }?.rings ?? shown.rings
+            self.followers[id] = try await self.set(shown.name, seconds: max(0, rings.timeIntervalSinceNow) + 300)
+            await self.remove(id)
+        }
+    }
+
+    func stop(_ id: UUID) async { try? await inTurn { await self.remove(self.newest(id)) } }
+
+    private func set(_ name: String, seconds: TimeInterval) async throws -> UUID {
         guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw HubError.alarmAccess }
         // An alarm at a set time, because iOS gives its own timers a card of their own.
         let rings = Date.now.addingTimeInterval(seconds)
@@ -36,9 +73,10 @@ final class Timers: ObservableObject {
             countdownDuration: nil, schedule: .fixed(rings), attributes: attributes, stopIntent: AlarmStopped(), secondaryIntent: nil, sound: .default))
         running.append(BoardTimer(id: id, name: name, started: .now, rings: rings))
         await Boards.shared.update(byHand: true)
+        return id
     }
 
-    func stop(_ id: UUID) async {
+    private func remove(_ id: UUID) async {
         // A ringing one has to be stopped, a waiting one cancelled.
         try? AlarmManager.shared.stop(id: id)
         try? AlarmManager.shared.cancel(id: id)

@@ -105,7 +105,7 @@ struct EventBlock: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(card.heading(started: started)).font(.manrope(tall ? 14 : 12, .semibold)).foregroundStyle(card.colors.muted)
-                    CardCountdown(range: card.countdown(at: now), color: card.colors.accent, size: tall ? 29 : 23)
+                    CardCountdown(range: card.countdown(at: now), color: card.colors.accent, size: height > 70 ? 29 : tall ? 26 : 23)
                 }
                 if tall && started && card.end > card.start {
                     VStack(spacing: 6) {

@@ -137,9 +137,7 @@ struct AddFiveMinutes: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET
-        // The new one is set first, so a failure can't lose the timer.
-        try await Timers.shared.start(name, seconds: max(0, rings.timeIntervalSinceNow) + 300)
-        if let id = UUID(uuidString: id) { await Timers.shared.stop(id) }
+        if let id = UUID(uuidString: id) { try await Timers.shared.addFive(BoardTimer(id: id, name: name, started: .now, rings: rings)) }
         #endif
         return .result()
     }

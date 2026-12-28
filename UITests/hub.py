@@ -1,6 +1,7 @@
 """A stand-in for the hub with made-up data, as big as a busy real calendar."""
 import json
 import sys
+import threading
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -21,6 +22,7 @@ def whole(id, day, days=1, **more):
 
 
 STILL = "still" in sys.argv
+LOCK = threading.Lock()
 ROTA = {"summary": "EM Shift", "description": "From EM Shifts sheet"}
 work = [d for d in range(-30, 60) if d % 7 not in (3, 4)]
 personal = [timed(f"rota-{d}", d, 7, 8.5, **ROTA) for d in work]
@@ -128,12 +130,13 @@ class Hub(BaseHTTPRequestHandler):
     has_events = False
 
     def do_GET(self):
-        if not Hub.connected:
-            Hub.connected = datetime.now()
-            move_shift()
-        if not STILL and not Hub.has_events and datetime.now() - Hub.connected > timedelta(seconds=110):
-            Hub.has_events = True
-            add_events()
+        with LOCK:   # The app asks for several things at once.
+            if not Hub.connected:
+                Hub.connected = datetime.now()
+                move_shift()
+            if not STILL and not Hub.has_events and datetime.now() - Hub.connected > timedelta(seconds=110):
+                Hub.has_events = True
+                add_events()
         path = unquote(urlsplit(self.path).path)
         if self.assistant("GET", path, {}):
             return
