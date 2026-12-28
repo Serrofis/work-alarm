@@ -62,6 +62,12 @@ final class Timers: ObservableObject {
     func stop(_ id: UUID) async { try? await inTurn { await self.remove(self.newest(id)) } }
 
     private func set(_ name: String, seconds: TimeInterval) async throws -> UUID {
+        note("set \(name) \(seconds)")
+        do { let state = try await AlarmManager.shared.requestAuthorization(); note("authorization \(state)") } catch { note("authorization error \(error)") }
+        Task {
+            note("watching")
+            for await alarms in AlarmManager.shared.alarmUpdates { note("update " + alarms.map { "\($0.id.uuidString.prefix(8)) \($0.state) \(String(describing: $0.schedule))" }.joined(separator: " | ")) }
+        }
         guard try await AlarmManager.shared.requestAuthorization() == .authorized else { throw HubError.alarmAccess }
         // An alarm at a set time, because iOS gives its own timers a card of their own.
         let rings = Date.now.addingTimeInterval(seconds)
@@ -69,9 +75,13 @@ final class Timers: ObservableObject {
         let attributes = AlarmAttributes(presentation: AlarmPresentation(alert: AlarmSetter.alert(title)),
                                          metadata: TimerMetadata(), tintColor: (Store.shared.settings.theme ?? .forest).palette.accentDeep)
         let id = AlarmSetter.timerID()
+        note("scheduling for \(rings)")
+        defer { note("set is done") }
         _ = try await AlarmManager.shared.schedule(id: id, configuration: .init(
             countdownDuration: nil, schedule: .fixed(rings), attributes: attributes, stopIntent: AlarmStopped(), secondaryIntent: nil, sound: .default))
+        note("scheduled")
         running.append(BoardTimer(id: id, name: name, started: .now, rings: rings))
+        await Task.yield()
         await Boards.shared.update(byHand: true)
         return id
     }
@@ -176,4 +186,9 @@ private struct TimerEditor: View {
             }
         }
     }
+}
+
+func note(_ text: String) {
+    let url = URL(filePath: "/tmp/alarm.log"), line = Data("\(Date.now) \(text)\n".utf8)
+    if let file = try? FileHandle(forWritingTo: url) { file.seekToEndOfFile(); file.write(line); try? file.close() } else { try? line.write(to: url) }
 }

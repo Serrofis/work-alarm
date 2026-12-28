@@ -22,7 +22,7 @@ struct WorkAlarmApp: App {
                 Task { await Store.shared.syncIfOld() }
                 #if DEBUG
                 let seconds = UserDefaults.standard.double(forKey: "timer")   // For the UI test.
-                if seconds > 0 && !Timers.shared.running.contains(where: { $0.name == "Test timer" }) { Task { try? await Timers.shared.start("Test timer", seconds: seconds) } }
+                if seconds > 0 && !Timers.shared.running.contains(where: { $0.name == "Test timer" }) { note("active, running \(Timers.shared.running.map(\.name))"); Task { do { try await Timers.shared.start("Test timer", seconds: seconds) } catch { note("start failed \(error)") } } }
                 #endif
             case .background: Self.scheduleRefresh()
             default: break
